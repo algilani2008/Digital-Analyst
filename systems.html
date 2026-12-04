@@ -16,34 +16,30 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Readex+Pro:wght@500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="assets/site.css?v=10">
-</head><body>
+<link rel="stylesheet" href="assets/public.css">
+</head><body class="public">
 <a class="skip" href="#systems">تخطَّ إلى المحتوى</a>
 <div class="wrap" dir="rtl" lang="ar">
-  <nav class="top" aria-label="التنقل الرئيسي">
-    <a class="brand" href="index.html#top">
-      <span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="26" r="13" stroke="#fff" stroke-width="2.6"/><ellipse cx="23" cy="26" rx="5.6" ry="13" stroke="#fff" stroke-width="1.8" opacity=".8"/><path d="M10.5 30.5 17 26.5l5 2.5 8-9 7.5-7" stroke="#F0B45F" stroke-width="3"/><circle cx="38" cy="12.5" r="3.1" fill="#F0B45F" stroke="none"/></svg></span>
-      <span class="wm"><b>العالم الرقمي</b><small lang="en" dir="ltr">Digital World</small></span>
-    </a>
+  <nav class="top public-nav" aria-label="التنقل الرئيسي">
+    <a class="brand" href="index.html"><img width="40" height="40" src="assets/brand/mark.svg" alt=""><span>العالم الرقمي</span></a>
     <ul>
-      <li><a href="index.html#services">الخدمات</a></li>
-      <li><a href="index.html#discover">وش أحتاج؟</a></li>
+      <li><a href="services.html">الخدمات</a></li>
       <li><a href="tools.html">الأدوات المجانية</a></li>
-      <li><a href="systems.html" aria-current="page">الأنظمة</a></li>
-      <li><a href="feasibility.html">دراسات الجدوى</a></li>
-      <li><a href="index.html#work">نماذج أعمال</a></li>
-      <li><a href="index.html#packages">الباقات</a></li>
-      <li><a href="index.html#faq">أسئلة شائعة</a></li>
-      <li><a href="index.html#contact">اطلب مشروع</a></li>
+      <li><a href="pricing.html">الباقات</a></li>
+      <li><a href="office.html">المكتب الافتراضي</a></li>
+      <li><a href="support.html">الدعم</a></li>
     </ul>
-    <span class="nav-end"><button type="button" class="btn btn-ghost btn-sm lang-btn" data-lang-toggle>English</button>
-    <a class="btn btn-ghost btn-sm" href="login.html" style="min-height:40px">دخول العملاء</a></span>
+    <div class="nav-end">
+      <button type="button" class="btn btn-ghost btn-sm" data-theme-toggle>الوضع الليلي</button>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn" data-lang-toggle>English</button>
+      <a class="btn btn-primary btn-sm" href="login.html">البوابة التجريبية</a>
+    </div>
   </nav>
-<h1 class="vh">جرّب أنظمة شغالة قبل ما نصمم نظامك</h1>
+<main>
 <p class="crumb"><a href="index.html">العالم الرقمي</a><span aria-hidden="true">‹</span><b>الأنظمة</b></p>
-  <section class="block" id="systems">
+  <section class="block public-product" id="systems">
     <div class="sec-head">
-      <p class="eyebrow">نماذج الأنظمة</p>
-      <h2>جرّب أنظمة شغالة قبل ما نصمم نظامك</h2>
+      <h1>جرّب أنظمة شغالة قبل ما نصمم نظامك</h1>
       <p>نماذج مبسطة ببيانات تجريبية تحس فيها كيف يشتغل النظام. نظامك الفعلي ينبني على إجراءات منشأتك وصلاحيات موظفيك. وتلقى نظام طلبات الصيانة في <a href="tools.html?tool=maint">الأدوات المجانية</a>.</p>
     </div>
     <div class="tool-wrap">
@@ -109,18 +105,20 @@
         <div class="res-actions"><button type="button" class="btn btn-ghost btn-sm" data-sx="hr">صدّر Excel</button><span class="status" id="sx-hr" aria-live="polite"></span></div>
       </div>
 
-      <div class="upsell"><p>عجبك النموذج؟ نصمم لك نظام على مقاس إجراءاتك، بصلاحيات لكل دور وربط مع لوحة تحليل.</p><a class="btn btn-primary btn-sm" href="index.html?pkg=%D8%AA%D8%AD%D9%84%D9%8A%D9%84%20%D9%88%D8%AA%D8%B5%D9%85%D9%8A%D9%85%20%D9%86%D8%B8%D8%A7%D9%85#contact">ناقش نظامك</a></div>
+      <div class="upsell"><p>عجبك النموذج؟ نصمم لك نظام على مقاس إجراءاتك، بصلاحيات لكل دور وربط مع لوحة تحليل.</p><a class="btn btn-primary btn-sm" href="support.html?pkg=%D8%AA%D8%AD%D9%84%D9%8A%D9%84%20%D9%88%D8%AA%D8%B5%D9%85%D9%8A%D9%85%20%D9%86%D8%B8%D8%A7%D9%85#contact">ناقش نظامك</a></div>
     </div>
   </section>
+  </main>
   <footer>
     <span>العالم الرقمي · Digital World</span>
     <span id="foot-reach"></span>
-    <span><a href="index.html#privacy">الخصوصية</a> · المملكة العربية السعودية</span>
+    <span><a href="support.html#privacy">الخصوصية</a> · المملكة العربية السعودية</span>
   </footer>
 </div>
 
 <script src="assets/vendor/xlsx-0.20.3.full.min.js"></script>
-<script src="assets/i18n.js?v=10"></script>
+<script src="assets/i18n.js?v=public-1"></script>
+<script src="assets/theme.js"></script>
 <script src="assets/api.js?v=10"></script>
 <script src="assets/site-footer.js?v=10"></script>
 <script src="assets/site-systems.js?v=10"></script>

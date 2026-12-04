@@ -1,6 +1,6 @@
 /* ---------- تواصل مشترك بين كل صفحات الموقع: يملأ تذييل الصفحة بروابط التواصل ---------- */
 (function () {
-  var CONTACT = { whatsapp: "966569184730", email: "" }; /* نفس بيانات assets/site-discover.js */
+  var CONTACT = { whatsapp: "966569184730", email: "" }; /* نفس بيانات assets/site-contact.js */
   function waLink(text) { return CONTACT.whatsapp ? "https://wa.me/" + CONTACT.whatsapp.replace(/\D/g, "") + (text ? "?text=" + encodeURIComponent(text) : "") : ""; }
   var f = document.getElementById("foot-reach");
   if (f) {
@@ -11,7 +11,7 @@
   }
   window.__daWaLink = waLink;
 
-  /* ---------- مسح بيانات الجهاز: زر مستقل عن site-tools.js/site-systems.js عشان يشتغل من أي صفحة فيها الزر (صفحة الخصوصية بـ index.html) ---------- */
+  /* ---------- مسح بيانات الجهاز: زر مستقل عن site-tools.js/site-systems.js عشان يشتغل من أي صفحة فيها الزر (صفحة الدعم) ---------- */
   var wipeBtn = document.getElementById("wipe"), wipeStatus = document.getElementById("wipe-status");
   if (wipeBtn) {
     wipeBtn.addEventListener("click", function () {

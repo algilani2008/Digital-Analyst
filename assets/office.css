@@ -1,0 +1,47 @@
+.office-title { display: flex; align-items: end; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding-block: 34px 22px; }
+.office-title p { margin-top: 8px; color: var(--muted); }
+.office-layout { display: grid; grid-template-columns: minmax(0, 2.35fr) minmax(295px, 1fr); gap: 15px; align-items: start; }
+.office-showcase, .office-panel { min-width: 0; }
+.office-view { overflow: hidden; border-radius: 19px; background: #0b1d19; position: relative; aspect-ratio: 16 / 10; }
+#office-poster, #office-canvas, #office-canvas canvas { display: block; width: 100%; height: 100%; }
+#office-poster { object-fit: cover; }
+#office-canvas canvas { cursor: pointer; }
+.office-toolbar { position: absolute; z-index: 1; inset-inline: 0; bottom: 10px; display: flex; justify-content: center; }
+#office-controls { display: flex; gap: 6px; }
+.office-toolbar .btn { background: #f4ffed; color: #172821; min-height: 42px; padding: 5px 13px; }
+.office-toolbar .btn:focus-visible { outline-color: white; }
+.office-hint { margin-top: 10px; color: var(--muted); font-size: .94rem; }
+.office-panel { background: var(--surface); border: 1px solid var(--line); border-radius: 17px; padding: 15px; }
+.office-panel h2 { margin-bottom: 10px; font-size: 1.22rem; }
+#office-departments { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+#office-departments button { text-align: start; font-size: .85rem; justify-content: start; min-width: 0; min-height: 44px; padding: 5px 9px; line-height: 1.45; overflow-wrap: anywhere; }
+#office-departments [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.office-team { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.office-team p, .office-role span { color: var(--muted); font-size: .92rem; }
+.office-team h3 { margin-bottom: 4px; }
+.office-role { display: grid; grid-template-columns: 58px minmax(0,1fr); align-items: center; gap: 10px; margin-block: 10px; }
+.office-role strong, .office-role span { display: block; }
+.office-portrait { width: 58px; height: 58px; border-radius: 10px; background: var(--accent-soft) url('img/office-team.webp') var(--portrait-x) var(--portrait-y) / 400% 300% no-repeat; }
+.office-process { margin-block: 26px; background: var(--surface); border: 1px solid var(--line); border-radius: 17px; padding: 18px; }
+.office-process h2 { font-size: 1.28rem; }
+.office-process ol { margin-block: 10px 14px; padding-inline-start: 22px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.office-process span { display: block; }
+.office-process p { color: var(--muted); font-size: .9rem; }
+@media (max-width: 860px) {
+  .office-layout { grid-template-columns: minmax(0,1fr); }
+  .office-title { padding-block: 19px 13px; }
+}
+@media (max-width: 540px) {
+  .office-process ol { grid-template-columns: 1fr; gap: 8px; }
+  .office-toolbar .btn { font-size: .88rem; padding-inline: 8px; }
+}
+#office-hotspots { position: absolute; inset: 0; pointer-events: none; }
+#office-hotspots button {
+  pointer-events: auto; position: absolute; transform: translate(-50%, -50%); width: 38px; height: 38px;
+  display: grid; place-items: center; border-radius: 50%; border: 2px solid #f4ffed; background: #13251cda;
+}
+#office-hotspots button::after { content: ''; width: 9px; height: 9px; background: #f4ffed; border-radius: 50%; }
+#office-hotspots button:is(:hover, [data-active]) { background: #dcf4a3; border-color: #203924; }
+#office-hotspots button:is(:hover, [data-active])::after { background: #203924; }
+#office-hotspots button:focus-visible { outline-color: white; }
+.office-portrait-extra { background-image: url('img/office-team-extra.webp'); background-size: 300% 200%; }

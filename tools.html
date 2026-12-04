@@ -16,38 +16,34 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Readex+Pro:wght@500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="assets/site.css?v=10">
-</head><body>
+<link rel="stylesheet" href="assets/public.css">
+</head><body class="public">
 <a class="skip" href="#tools">تخطَّ إلى المحتوى</a>
 <div class="wrap" dir="rtl" lang="ar">
-  <nav class="top" aria-label="التنقل الرئيسي">
-    <a class="brand" href="index.html#top">
-      <span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="26" r="13" stroke="#fff" stroke-width="2.6"/><ellipse cx="23" cy="26" rx="5.6" ry="13" stroke="#fff" stroke-width="1.8" opacity=".8"/><path d="M10.5 30.5 17 26.5l5 2.5 8-9 7.5-7" stroke="#F0B45F" stroke-width="3"/><circle cx="38" cy="12.5" r="3.1" fill="#F0B45F" stroke="none"/></svg></span>
-      <span class="wm"><b>العالم الرقمي</b><small lang="en" dir="ltr">Digital World</small></span>
-    </a>
+  <nav class="top public-nav" aria-label="التنقل الرئيسي">
+    <a class="brand" href="index.html"><img width="40" height="40" src="assets/brand/mark.svg" alt=""><span>العالم الرقمي</span></a>
     <ul>
-      <li><a href="index.html#services">الخدمات</a></li>
-      <li><a href="index.html#discover">وش أحتاج؟</a></li>
+      <li><a href="services.html">الخدمات</a></li>
       <li><a href="tools.html" aria-current="page">الأدوات المجانية</a></li>
-      <li><a href="systems.html">الأنظمة</a></li>
-      <li><a href="feasibility.html">دراسات الجدوى</a></li>
-      <li><a href="index.html#work">نماذج أعمال</a></li>
-      <li><a href="index.html#packages">الباقات</a></li>
-      <li><a href="index.html#faq">أسئلة شائعة</a></li>
-      <li><a href="index.html#contact">اطلب مشروع</a></li>
+      <li><a href="pricing.html">الباقات</a></li>
+      <li><a href="office.html">المكتب الافتراضي</a></li>
+      <li><a href="support.html">الدعم</a></li>
     </ul>
-    <span class="nav-end"><button type="button" class="btn btn-ghost btn-sm lang-btn" data-lang-toggle>English</button>
-    <a class="btn btn-ghost btn-sm" href="login.html" style="min-height:40px">دخول العملاء</a></span>
+    <div class="nav-end">
+      <button type="button" class="btn btn-ghost btn-sm" data-theme-toggle>الوضع الليلي</button>
+      <button type="button" class="btn btn-ghost btn-sm lang-btn" data-lang-toggle>English</button>
+      <a class="btn btn-primary btn-sm" href="login.html">البوابة التجريبية</a>
+    </div>
   </nav>
-<h1 class="vh">الأدوات المجانية: جرّبها الحين على بياناتك</h1>
+<main>
 <p class="crumb"><a href="index.html">العالم الرقمي</a><span aria-hidden="true">‹</span><b>الأدوات المجانية</b></p>
-  <section class="block" id="tools">
+  <section class="block public-product" id="tools">
     <div class="sec-head">
-      <p class="eyebrow">جرّب مجاناً</p>
-      <h2>الأدوات تشتغل الحين على بياناتك</h2>
+      <h1>الأدوات تشتغل الحين على بياناتك</h1>
       <p>ارفع ملفك، أو اكتب أرقامك يدويًا، أو جرّب بالبيانات التجريبية. البيانات التجريبية ما تنحسب من رصيدك.</p>
     </div>
     <div class="tool-wrap">
-      <p class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>ملفاتك تنقرى وتتحلل داخل جهازك بالكامل، وما ننسخ ولا نحفظ محتواها في أي مكان. الحد الأقصى للملف <span class="num">5</span> ميقا، وصيغه المدعومة: ‎.xlsx و ‎.xls و ‎.csv. <a href="index.html#privacy">سياسة الخصوصية</a></span></p>
+      <p class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span>ملفاتك تنقرى وتتحلل داخل جهازك بالكامل، وما ننسخ ولا نحفظ محتواها في أي مكان. الحد الأقصى للملف <span class="num">5</span> ميقا، وصيغه المدعومة: ‎.xlsx و ‎.xls و ‎.csv. <a href="support.html#privacy">سياسة الخصوصية</a></span></p>
       <div class="tool-top">
         <div class="tabs" role="group" aria-label="اختيار الأداة">
           <button type="button" id="tt-sales" aria-pressed="true" data-t="sales">لوحة المبيعات</button>
@@ -67,7 +63,7 @@
           <button type="button" class="btn btn-ghost" id="demo-sales">جرّب ببيانات تجريبية</button>
         </div>
         <p class="fmt">الإدخال اليدوي يخصم من رصيدك أقل من رفع الملف. ارفع ملفك زي ما هو. نكتشف أعمدة المبلغ والفرع والصنف والتاريخ تلقائياً حتى لو أسماؤها مختلفة أو فوقها عنوان تقرير.</p>
-        <div class="locked" id="lock-sales" hidden><span>خلص رصيد التحليلات المجانية. اطلب باقة النمو عشان تكمل بدون حدود.</span><a class="btn btn-primary btn-sm" href="index.html?pkg=%D8%AA%D8%AD%D9%84%D9%8A%D9%84%20%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D9%88%D9%84%D9%88%D8%AD%D8%A9%20%D9%85%D8%B9%D9%84%D9%88%D9%85%D8%A7%D8%AA#contact">اطلب الباقة</a></div>
+        <div class="locked" id="lock-sales" hidden><span>خلص رصيد التحليلات المجانية. اطلب باقة النمو عشان تكمل بدون حدود.</span><a class="btn btn-primary btn-sm" href="support.html?pkg=%D8%AA%D8%AD%D9%84%D9%8A%D9%84%20%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA%20%D9%88%D9%84%D9%88%D8%AD%D8%A9%20%D9%85%D8%B9%D9%84%D9%88%D9%85%D8%A7%D8%AA#contact">اطلب الباقة</a></div>
         <div class="manual" id="man-sales" hidden></div>
         <div id="err-sales" class="msg" hidden></div>
         <div id="out-sales"></div>
@@ -86,10 +82,10 @@
           <button class="btn btn-primary" type="submit">أضف الطلب</button>
         </form>
         <div id="err-maint" class="msg" hidden></div>
-        <div class="locked" id="lock-maint" hidden><span>وصلت لحد الطلبات المجانية. اطلب الباقة المتكاملة عشان يصير لك نظام كامل لمنشأتك.</span><a class="btn btn-primary btn-sm" href="index.html?pkg=%D8%AA%D8%AD%D9%84%D9%8A%D9%84%20%D9%88%D8%AA%D8%B5%D9%85%D9%8A%D9%85%20%D9%86%D8%B8%D8%A7%D9%85#contact">اطلب الباقة</a></div>
+        <div class="locked" id="lock-maint" hidden><span>وصلت لحد الطلبات المجانية. اطلب الباقة المتكاملة عشان يصير لك نظام كامل لمنشأتك.</span><a class="btn btn-primary btn-sm" href="support.html?pkg=%D8%AA%D8%AD%D9%84%D9%8A%D9%84%20%D9%88%D8%AA%D8%B5%D9%85%D9%8A%D9%85%20%D9%86%D8%B8%D8%A7%D9%85#contact">اطلب الباقة</a></div>
         <div class="toolbar" style="justify-content:space-between"><div class="counts" id="m-counts"></div><button type="button" class="btn btn-ghost btn-sm" id="m-export">صدّر الطلبات Excel</button></div>
         <div class="reqs" id="m-list"></div>
-        <div class="upsell"><p>تبي هذا النظام لمنشأتك بحسابات للفنيين والمشرفين وتنبيهات للطلبات المتأخرة؟</p><a class="btn btn-primary btn-sm" href="index.html?pkg=%D8%AA%D8%AD%D9%84%D9%8A%D9%84%20%D9%88%D8%AA%D8%B5%D9%85%D9%8A%D9%85%20%D9%86%D8%B8%D8%A7%D9%85#contact">ناقش احتياجك</a></div>
+        <div class="upsell"><p>تبي هذا النظام لمنشأتك بحسابات للفنيين والمشرفين وتنبيهات للطلبات المتأخرة؟</p><a class="btn btn-primary btn-sm" href="support.html?pkg=%D8%AA%D8%AD%D9%84%D9%8A%D9%84%20%D9%88%D8%AA%D8%B5%D9%85%D9%8A%D9%85%20%D9%86%D8%B8%D8%A7%D9%85#contact">ناقش احتياجك</a></div>
       </div>
 
       <div class="tool" id="t-traffic" hidden>
@@ -103,7 +99,7 @@
           <button type="button" class="btn btn-ghost" id="demo-traffic">جرّب ببيانات تجريبية</button>
         </div>
         <p class="fmt">ارفع التقرير زي ما صدّرته من Google Analytics أو منصة الإعلانات. نكتشف أعمدة المصدر والزيارات والطلبات تلقائياً.</p>
-        <div class="locked" id="lock-traffic" hidden><span>خلص رصيد التحليلات المجانية. اطلب باقة النمو للتقارير الشهرية.</span><a class="btn btn-primary btn-sm" href="index.html?pkg=%D9%85%D8%B4%D8%B1%D9%88%D8%B9%20%D9%85%D8%AA%D9%83%D8%A7%D9%85%D9%84#contact">اطلب الباقة</a></div>
+        <div class="locked" id="lock-traffic" hidden><span>خلص رصيد التحليلات المجانية. اطلب باقة النمو للتقارير الشهرية.</span><a class="btn btn-primary btn-sm" href="support.html?pkg=%D9%85%D8%B4%D8%B1%D9%88%D8%B9%20%D9%85%D8%AA%D9%83%D8%A7%D9%85%D9%84#contact">اطلب الباقة</a></div>
         <div class="manual" id="man-traffic" hidden></div>
         <div id="err-traffic" class="msg" hidden></div>
         <div id="out-traffic"></div>
@@ -134,15 +130,17 @@
     </div>
     <div class="tool-wrap" id="rent-app"><p class="fmt">جاري التحميل…</p></div>
   </section>
+  </main>
   <footer>
     <span>العالم الرقمي · Digital World</span>
     <span id="foot-reach"></span>
-    <span><a href="index.html#privacy">الخصوصية</a> · المملكة العربية السعودية</span>
+    <span><a href="support.html#privacy">الخصوصية</a> · المملكة العربية السعودية</span>
   </footer>
 </div>
 
 <script src="assets/vendor/xlsx-0.20.3.full.min.js"></script>
-<script src="assets/i18n.js?v=10"></script>
+<script src="assets/i18n.js?v=public-1"></script>
+<script src="assets/theme.js"></script>
 <script src="assets/api.js?v=10"></script>
 <script src="assets/site-footer.js?v=10"></script>
 <script src="assets/site-tools.js?v=10"></script>

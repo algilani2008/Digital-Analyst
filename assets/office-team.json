@@ -1,0 +1,284 @@
+[
+  {
+    "id": "reception",
+    "color": "#83beac",
+    "name": [
+      "الاستقبال والدعم",
+      "Reception and support"
+    ],
+    "description": [
+      "تحديد طلبك، ترتيب التواصل، ومتابعة الاستفسارات.",
+      "Clarify your request, coordinate communication, and follow up."
+    ],
+    "roles": [
+      {
+        "portrait": 0,
+        "name": [
+          "الاستقبال",
+          "Reception"
+        ],
+        "description": [
+          "يوجّه الطلب إلى القسم المناسب.",
+          "Routes requests to the right department."
+        ]
+      },
+      {
+        "portrait": 9,
+        "name": [
+          "دعم العملاء",
+          "Client support"
+        ],
+        "description": [
+          "يتابع الأسئلة وملاحظات التسليم.",
+          "Follows up on questions and feedback."
+        ]
+      },
+      {
+        "portrait": 12,
+        "name": [
+          "مدير علاقات العملاء",
+          "Client relationship manager"
+        ],
+        "description": [
+          "يوحّد التواصل ويترجم احتياج العميل إلى متطلبات واضحة.",
+          "Coordinates communication and turns client needs into clear requirements."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "management",
+    "color": "#e5bd78",
+    "name": [
+      "الإدارة والتسليم",
+      "Project delivery"
+    ],
+    "description": [
+      "تحديد النطاق والمخرجات، ثم توزيع مراحل المشروع ومراجعة التسليم.",
+      "Define scope and deliverables, organize milestones, and review delivery."
+    ],
+    "roles": [
+      {
+        "portrait": 1,
+        "name": [
+          "مدير المشروع",
+          "Project manager"
+        ],
+        "description": [
+          "يضبط النطاق والأولويات وخطة التسليم.",
+          "Defines scope, priorities, and delivery."
+        ]
+      },
+      {
+        "portrait": 11,
+        "name": [
+          "التدريب والتسليم",
+          "Training and handover"
+        ],
+        "description": [
+          "يشرح كيف يقرأ الفريق التقارير ويستخدمها.",
+          "Helps teams read and use their reports."
+        ]
+      },
+      {
+        "portrait": 13,
+        "name": [
+          "المديرة التنفيذية",
+          "Managing director"
+        ],
+        "description": [
+          "تضبط معايير التسليم وتراجع أولويات المشاريع.",
+          "Sets delivery standards and reviews project priorities."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "analytics",
+    "color": "#9ba9e9",
+    "name": [
+      "تحليل البيانات وذكاء الأعمال",
+      "Analytics and BI"
+    ],
+    "description": [
+      "اختيار المؤشرات، فحص البيانات، وتحويل النتائج إلى لوحة وتقارير قابلة للاستخدام.",
+      "Choose metrics, assess data, and build understandable dashboards and reports."
+    ],
+    "roles": [
+      {
+        "portrait": 2,
+        "name": [
+          "محللة البيانات",
+          "Data analyst"
+        ],
+        "description": [
+          "تفحص جودة البيانات وتفسّر النتائج.",
+          "Checks data quality and interprets results."
+        ]
+      },
+      {
+        "portrait": 3,
+        "name": [
+          "أخصائي ذكاء الأعمال",
+          "BI specialist"
+        ],
+        "description": [
+          "يصمم المؤشرات ولوحات المتابعة.",
+          "Designs metrics and dashboards."
+        ]
+      },
+      {
+        "portrait": 14,
+        "name": [
+          "المحللة المالية",
+          "Financial analyst"
+        ],
+        "description": [
+          "تراجع مؤشرات الإيرادات والتكاليف والجدوى.",
+          "Reviews revenue, cost, and feasibility metrics."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "engineering",
+    "color": "#91cadd",
+    "name": [
+      "الهندسة والذكاء الاصطناعي",
+      "Engineering and AI"
+    ],
+    "description": [
+      "إعداد تدفق البيانات والتحويلات والتنبؤ وربط الأدوات بحسب الحاجة.",
+      "Prepare data flows, transformations, forecasting, and integrations."
+    ],
+    "roles": [
+      {
+        "portrait": 4,
+        "name": [
+          "مهندس البيانات والذكاء الاصطناعي",
+          "Data and AI engineer"
+        ],
+        "description": [
+          "يبني تدفقات البيانات ويقيّم التوقعات.",
+          "Builds data pipelines and evaluates forecasts."
+        ]
+      },
+      {
+        "portrait": 6,
+        "name": [
+          "مهندس البرمجيات",
+          "Software engineer"
+        ],
+        "description": [
+          "يطور التكاملات وأدوات العمل.",
+          "Develops integrations and workflow tools."
+        ]
+      },
+      {
+        "portrait": 15,
+        "name": [
+          "مهندس البنية التحتية",
+          "Infrastructure engineer"
+        ],
+        "description": [
+          "يهيّئ الاستضافة والنسخ الاحتياطي وسجلات التشغيل.",
+          "Prepares hosting, backups, and operational logging."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "quality",
+    "color": "#d9a5c6",
+    "name": [
+      "التصميم والجودة",
+      "Design and quality"
+    ],
+    "description": [
+      "تصميم تجربة واضحة ومراجعة التقارير قبل التسليم.",
+      "Design usable interfaces and review reports before delivery."
+    ],
+    "roles": [
+      {
+        "portrait": 5,
+        "name": [
+          "مصممة تجربة المستخدم",
+          "UX designer"
+        ],
+        "description": [
+          "تجعل الواجهات واللوحات أسهل استخدامًا.",
+          "Makes interfaces and dashboards easier to use."
+        ]
+      },
+      {
+        "portrait": 7,
+        "name": [
+          "أخصائية الجودة والخصوصية",
+          "Quality and privacy specialist"
+        ],
+        "description": [
+          "تراجع دقة البيانات ومتطلبات الخصوصية.",
+          "Checks data accuracy and privacy requirements."
+        ]
+      },
+      {
+        "portrait": 16,
+        "name": [
+          "أخصائي الامتثال وحوكمة البيانات",
+          "Compliance and data governance specialist"
+        ],
+        "description": [
+          "يراجع متطلبات الوصول والاحتفاظ بالبيانات.",
+          "Reviews data access and retention requirements."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "operations",
+    "color": "#a9c083",
+    "name": [
+      "التشغيل والخدمات المكتبية",
+      "Operations and office services"
+    ],
+    "description": [
+      "متابعة تشغيل المنصة وتنظيم الخدمات المكتبية والضيافة.",
+      "Look after platform operations, office services, and hospitality."
+    ],
+    "roles": [
+      {
+        "portrait": 8,
+        "name": [
+          "أخصائي الأمن والتشغيل",
+          "Security and operations specialist"
+        ],
+        "description": [
+          "يتابع صلاحيات الوصول واستقرار التشغيل.",
+          "Monitors access controls and operational health."
+        ]
+      },
+      {
+        "portrait": 10,
+        "name": [
+          "مسؤول الخدمات المكتبية والضيافة",
+          "Office services and hospitality"
+        ],
+        "description": [
+          "يجهّز المكتب وغرف الاجتماعات لخدمة الفريق والعملاء.",
+          "Prepares the office and meeting rooms for the team and clients."
+        ]
+      },
+      {
+        "portrait": 17,
+        "name": [
+          "مسؤول النظافة وتجهيز المكتب",
+          "Office care attendant"
+        ],
+        "description": [
+          "يحافظ على نظافة المكتب ويجهّز القاعات للاجتماعات.",
+          "Maintains the office and prepares meeting rooms."
+        ]
+      }
+    ]
+  }
+]
