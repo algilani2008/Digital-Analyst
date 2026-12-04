@@ -24,6 +24,7 @@ test('a visitor hands documents to the manager and sees a sourced draft and rout
   await panel.getByLabel('الحي').selectOption('العليا');
   await panel.getByLabel('نوع المقر').selectOption('shop');
   await panel.getByLabel('المساحة بالمتر المربع').fill('60');
+  await panel.getByLabel('عرض الإيجار الشهري بالريال، إن توفر').fill('10000');
   await panel.getByLabel('متوسط الطلبات يوميًا').fill('50');
   await panel.getByLabel('متوسط الطلب بالريال').fill('40');
   await panel.getByLabel('التكلفة المتغيرة %').fill('25');
@@ -31,6 +32,7 @@ test('a visitor hands documents to the manager and sees a sourced draft and rout
   await panel.getByRole('button', { name:'ولّد مسودة الدراسة' }).click();
   await expect(panel.getByRole('heading', { name:'مسودة دراسة المشروع' })).toBeVisible();
   await expect(panel.getByText('إعداد خطة تسويقية أولية')).toBeVisible();
+  await expect(panel.getByText('المؤشر عند إعداد المسودة')).toBeVisible();
   await expect(panel.getByRole('link', { name:'اشتراطات النشاط والموقع على بلدي' })).toBeVisible();
   await expect(panel.getByRole('row').filter({ hasText: 'الأساسي' })).toContainText(/20,000|٢٠٬٠٠٠/);
   await expect(panel.getByText(/المسؤول الحالي.*المدير العام/)).toBeVisible();

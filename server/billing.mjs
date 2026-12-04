@@ -305,7 +305,8 @@ export function billingService(db, { json, readBody, RequestError }, env = proce
         return true;
       }
       try {
-        const financial = project.report ? JSON.parse(project.report).financial : null;
+        const study = project.report ? JSON.parse(project.report) : null;
+        const financial = study?.rent?.basis === 'dataset' ? null : study?.financial;
         const baseline = financial?.scenarios?.[1];
         const context = { revenue: baseline?.revenue ?? null, operatingResult: baseline?.operatingResult ?? null,
           breakEvenOrders: financial?.breakEvenOrders ?? null };

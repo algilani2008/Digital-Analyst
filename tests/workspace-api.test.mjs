@@ -183,7 +183,7 @@ test('tracks manager intake, protects attachments, and records actual automated 
   assert.deepEqual(Buffer.from(await fetched.arrayBuffer()), contents);
   assert.equal((await request(path + '/files/' + file.id, { cookie:other })).status, 404);
   const draft = await request(path + '/study', { cookie, body:{
-    activity:'rest', city:'الرياض', district:'العليا', rentType:'shop', area:60, dailyOrders:50,
+    activity:'rest', city:'الرياض', district:'العليا', rentType:'shop', area:60, monthlyRent:10000, dailyOrders:50,
     price:40, variableRate:25, fixedCosts:15000
   }});
   assert.equal(draft.status, 200);
@@ -191,4 +191,52 @@ test('tracks manager intake, protects attachments, and records actual automated 
   assert.equal(latest.report.financial.scenarios[1].operatingResult, 20000);
   assert.deepEqual(latest.handoffs.map(event => event.action),
     ['received','file_received','study_ready','website_plan','marketing_plan','review_checklist','awaiting_review']);
+});
+
+test('refreshes a public indicator once and pins it to private study snapshots', async t => {
+  let calls = 0;
+  let time = Date.UTC(2026, 11, 4);
+  let value = 2.04;
+  const {request} = await serve(t, {marketConfig:{
+    now:() => time,
+    transport:async url => {
+      calls++;
+      assert.equal(new URL(url).origin,'https://api.worldbank.org');
+      if (value == null) return new Response('',{status:503});
+      return Response.json([{}, [
+        {countryiso3code:'SAU', indicator:{id:'FP.CPI.TOTL.ZG'}, date:'2026', value:null},
+        {countryiso3code:'SAU', indicator:{id:'FP.CPI.TOTL.ZG'}, date:'2025', value}
+      ]]);
+    }
+  }});
+  const cookie = await signup(request,'market-owner@example.test');
+  const outsider = await signup(request,'market-outsider@example.test');
+  const project = await (await request('/api/projects',{cookie,body:{name:'Market study',department:'management',brief:'Annual context'}})).json();
+  const path = '/api/projects/' + project.id + '/workflow';
+  const refresh = session => request(path + '/market',{cookie:session,body:{}});
+  assert.equal((await refresh(outsider)).status,404);
+  assert.equal(calls,0);
+  const [first, second] = await Promise.all([refresh(cookie),refresh(cookie)]);
+  const market = await first.json();
+  assert.deepEqual(await second.json(),market);
+  assert.equal(calls,1);
+  assert.equal(market.period,'2025');
+  assert.equal(market.fetchedAt,time);
+  assert.equal(market.value,2.04);
+  assert.equal((await request(path + '/study',{cookie,body:{}})).status,200);
+  time += 25 * 60 * 60 * 1000;
+  value = null;
+  const stale = await (await refresh(cookie)).json();
+  assert.equal(stale.status,'stale');
+  assert.equal(stale.value,2.04);
+  assert.equal(stale.fetchedAt,market.fetchedAt);
+  assert.equal(calls,2);
+  await refresh(cookie);
+  assert.equal(calls,2);
+  time += 6 * 60 * 1000;
+  value = 2.2;
+  assert.equal((await (await refresh(cookie)).json()).value,2.2);
+  const saved = await (await request(path,{cookie})).json();
+  assert.equal(saved.report.market.value,2.04);
+  assert.equal(saved.market.value,2.2);
 });

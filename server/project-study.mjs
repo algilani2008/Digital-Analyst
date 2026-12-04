@@ -56,8 +56,7 @@ export function generateStudy(input, kind) {
   const match = city && rentType !== 'none'
     ? rents.rows.find(row => row.city === city && (row.district || '') === district && row.type === rentType)
     : null;
-  const autoRent = match && area != null ? rounded(match.avg * area / 12) : null;
-  const monthlyRent = enteredRent ?? (rentType === 'none' ? 0 : autoRent);
+  const monthlyRent = enteredRent ?? (rentType === 'none' ? 0 : null);
   const hasFinancialInputs = [dailyOrders, price, variableRate, fixedCosts, monthlyRent].every(value => value != null);
   const contribution = price != null && variableRate != null ? price * (1 - variableRate / 100) : null;
   const scenarios = hasFinancialInputs ? [-.2, 0, .2].map(variation => {
@@ -71,7 +70,7 @@ export function generateStudy(input, kind) {
   return {
     kind, activity: activity ? [activity.name, activity.name_en] : null, city, district, rentType, area,
     rent: {
-      monthly: monthlyRent, basis: enteredRent != null ? 'client' : rentType === 'none' ? 'none' : match && area != null ? 'dataset' : 'missing',
+      monthly: monthlyRent, basis: enteredRent != null ? 'client' : rentType === 'none' ? 'none' : 'missing',
       snapshot: match ? {
         min: match.min, avg: match.avg, max: match.max, period: match.period, confidence: match.confidence,
         sources: sources(rents.sources, match.sources), updated: rents.updated, note: match.note

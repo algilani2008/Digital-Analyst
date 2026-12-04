@@ -36,7 +36,20 @@ const labels = {
   draft: ['مسودة دراسة المشروع', 'Project study draft'],
   scope: ['مسودة آلية مبنية على المدخلات والبيانات المتاحة. تحتاج مراجعة قبل اتخاذ قرار استثماري أو إجراء رسمي.',
     'An automated draft based on inputs and available data. Review it before an investment decision or government filing.'],
-  market: ['المنتجات والسوق', 'Products and market'], location: ['الموقع والإيجار', 'Location and rent'],
+  market: ['المنتجات والسوق', 'Products and market'],
+  marketFeed: ['مؤشر اقتصادي من المصدر','Economic indicator from the source'],
+  savedIndicator: ['المؤشر عند إعداد المسودة','Indicator when the draft was created'],
+  inflation: ['التضخم السنوي في السعودية','Saudi annual inflation'],
+  worldBank: ['البنك الدولي، سلسلة أسعار المستهلك','World Bank consumer prices series'],
+  observed: ['سنة الرصد','Observation year'], fetched: ['آخر جلب ناجح','Last successful fetch'],
+  marketUnavailable: ['لا تتوفر قراءة من المصدر الآن.','No reading is available from the source right now.'],
+  marketStale: ['تجاوزت آخر قراءة محفوظة فترة التحديث.','The last saved reading is past its refresh window.'],
+  marketContext: ['مؤشر وطني سنوي للسياق. تُحسب أرقام المشروع من مدخلاته.','Annual national context. Project figures use project inputs.'],
+  marketRefresh: ['تحقق من المصدر','Check source'],
+  archive: ['مؤشرات مرجعية محفوظة','Archived reference indicators'],
+  collectionDate: ['تاريخ نسخة البيانات','Dataset snapshot date'],
+  rentArchive: ['الإيجار المرجعي للسياق. أدخل مبلغ عرض إيجار للمشروع حتى تكتمل الحسابات.','Reference rent is for context. Enter a rental quote amount to complete the calculations.'],
+  legacyRent: ['استخدمت هذه المسودة السابقة إيجارًا مرجعيًا. حدّث المسودة بمبلغ عرض للمشروع قبل الاعتماد عليها.','This older draft used a reference rent. Update the draft with a project quote before relying on it.'], location: ['الموقع والإيجار', 'Location and rent'],
   money: ['النموذج المالي الشهري', 'Monthly financial model'], requirements: ['مراجعة الجهات الحكومية', 'Government requirements review'],
   governmentNote: ['راجع اشتراطات النشاط والرسوم والتسجيل الضريبي لدى الجهات المختصة. تختلف بحسب المدينة والنشاط وشكل المنشأة.',
     'Verify requirements, fees and tax setup with the relevant authorities. They vary by location, activity and entity.'],
@@ -104,6 +117,21 @@ export async function mountProjectConsole({ panel, project, request, api, lang, 
   upload.append(element('label', t('file'), { for: file.id }), file, element('p', t('fileHelp')), uploadButton);
   const billingUrl = 'billing.html?project=' + encodeURIComponent(project.id) + '&lang=' + lang;
   const serviceLink = element('a', t('serviceLink'), { class:'btn btn-ghost', href:billingUrl + '#file-service-title' });
+  const marketStatus = element('div', null, { 'aria-live':'polite' });
+  const marketButton = element('button', t('marketRefresh'), {type:'button', class:'btn btn-ghost'});
+  const marketCard = section('marketFeed', [marketStatus, marketButton]);
+  marketButton.onclick = async () => {
+    if (marketButton.disabled || !isCurrent()) return;
+    marketButton.disabled = true;
+    try {
+      const next = await request(endpoint + '/market', {});
+      if (!isCurrent()) return;
+      current.market = next;
+      marketStatus.replaceChildren(...marketDetails(next));
+    } catch {
+      if (isCurrent()) marketStatus.replaceChildren(...marketDetails(current.market));
+    } finally { marketButton.disabled = false; }
+  };
   const study = element('form');
   const inputs = element('div', '', { class: 'project-study-inputs' });
   const submit = element('button', t('run'), { type: 'submit', class: 'btn btn-primary' });
@@ -112,7 +140,7 @@ export async function mountProjectConsole({ panel, project, request, api, lang, 
     element('p', t('intro')), latest,
     element('h4', t('transcript')), timeline,
     element('h4', t('attachments')), fileList, upload, serviceLink,
-    element('h4', t('assumptions')), study, report
+    marketCard, element('h4', t('assumptions')), study, report
   );
 
   const fields = {};
@@ -179,6 +207,19 @@ export async function mountProjectConsole({ panel, project, request, api, lang, 
     return node;
   }
 
+  function marketDetails(data) {
+    if (!data) return [element('p', t('marketUnavailable'))];
+    const facts = [];
+    if (data.status === 'unavailable') facts.push(element('p', t('marketUnavailable')));
+    else {
+      if (data.status === 'stale') facts.push(element('p', t('marketStale')));
+      facts.push(element('p', t('inflation') + ' · ' + format.format(data.value) + '% · ' + t('observed') + ' ' + data.period),
+        element('p', t('fetched') + ' · ' + dateFormat.format(data.fetchedAt)));
+    }
+    facts.push(link(data.source, t('worldBank')), element('p', t('marketContext')));
+    return facts;
+  }
+
   function renderDraft(data) {
     report.replaceChildren();
     if (!data) { report.append(element('p', t('noDraft'))); return; }
@@ -206,17 +247,20 @@ export async function mountProjectConsole({ panel, project, request, api, lang, 
     const list = element('ul');
     list.append(...listing);
     report.append(section('market', listing.length
-      ? [element('p', t('updated') + ' · ' + data.productsUpdated), list]
+      ? [element('p', t('archive') + ' · ' + t('collectionDate') + ' ' + data.productsUpdated), list]
       : [element('p', t('marketGap'))]));
+
+    if (data.market) report.append(section('savedIndicator', marketDetails(data.market)));
 
     const rent = data.rent;
     const rentContent = [];
     if (data.city) rentContent.push(element('p', [data.city, data.district].filter(Boolean).join(' · ')));
     if (rent.monthly != null) rentContent.push(element('p', t('rentMonth') + ' · ' + money(rent.monthly) + ' · ' + t(rent.basis)));
-    else rentContent.push(element('p', t('rentGap')));
+    else rentContent.push(element('p', t(rent.snapshot ? 'rentArchive' : 'rentGap')));
+    if (rent.basis === 'dataset') rentContent.push(element('p', t('legacyRent')));
     if (rent.snapshot) {
       const sample = rent.snapshot;
-      rentContent.push(element('p', t('rentYear') + ' · ' + money(sample.min) + ' – ' + money(sample.max) + ' · ' + t(sample.confidence) + ' · ' + sample.period));
+      rentContent.push(element('p', t('rentYear') + ' · ' + (sample.min != null && sample.max != null ? money(sample.min) + ' – ' + money(sample.max) : money(sample.avg)) + ' · ' + t(sample.confidence) + ' · ' + sample.period));
       if (sample.sources.length) rentContent.push(sources(sample.sources));
     }
     rentContent.push(link('../tools.html#rent', t('rentTool')));
@@ -272,6 +316,7 @@ export async function mountProjectConsole({ panel, project, request, api, lang, 
       return row;
     }) : [element('li', t('noFiles'))]));
     submit.textContent = t(current.report ? 'rerun' : 'run');
+    marketStatus.replaceChildren(...marketDetails(current.market));
     renderDraft(current.report);
   }
 

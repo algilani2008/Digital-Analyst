@@ -7,11 +7,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { limits, reportCsv, reportRows, summarize } from './analytics.mjs';
+import { createMarketData } from './market-data.mjs';
 import { billingService } from './billing.mjs';
 import { projectWorkflow, workflowKind } from './project-workflow.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const migrations = ['001.sql', '002.sql', '003.sql', '004.sql', '005.sql'].map(file => readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8'));
+const migrations = ['001.sql', '002.sql', '003.sql', '004.sql', '005.sql', '006.sql'].map(file => readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8'));
 const departments = new Set(JSON.parse(readFileSync(new URL('../assets/office-team.json', import.meta.url), 'utf8')).map(room => room.id));
 const threeAssets = new Map(['three.module.js', 'three.core.js'].map(file => [
   'assets/three/' + file, 'node_modules/three/build/' + file
@@ -157,7 +158,7 @@ function staticFile(req, res, url) {
   return true;
 }
 
-export function createApp({ database = ':memory:', publicOrigin = '', billingConfig = process.env } = {}) {
+export function createApp({ database = ':memory:', publicOrigin = '', billingConfig = process.env, marketConfig } = {}) {
   if (publicOrigin && new URL(publicOrigin).origin !== publicOrigin) throw new Error('Invalid APP_ORIGIN');
   if (database !== ':memory:') mkdirSync(dirname(resolve(database)), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(database);
@@ -173,7 +174,8 @@ export function createApp({ database = ':memory:', publicOrigin = '', billingCon
     db.close();
     throw error;
   }
-  const workflow = projectWorkflow(db, { json, readBody, RequestError });
+  const market = createMarketData(db, marketConfig);
+  const workflow = projectWorkflow(db, { json, readBody, RequestError, market });
   const billing = billingService(db, { json, readBody, RequestError }, billingConfig);
   const secure = publicOrigin.startsWith('https://');
   const sessionPattern = secure ? /(?:^|;\s*)__Host-dw_session=([a-f0-9]{64})(?:;|$)/ : /(?:^|;\s*)dw_session=([a-f0-9]{64})(?:;|$)/;
@@ -345,7 +347,19 @@ export function createApp({ database = ':memory:', publicOrigin = '', billingCon
       return json(res, 500, { error: 'server_error' });
     }
   });
-  server.on('close', () => db.close());
+  let marketTimer;
+  if (marketConfig?.autoRefresh ?? process.env.MARKET_AUTO_REFRESH === 'on') {
+    server.on('listening', () => {
+      market.refresh();
+      marketTimer = setInterval(market.refresh, 60 * 60 * 1000);
+      marketTimer.unref();
+    });
+  }
+  server.on('close', async () => {
+    clearInterval(marketTimer);
+    await market.idle();
+    db.close();
+  });
   return server;
 }
 

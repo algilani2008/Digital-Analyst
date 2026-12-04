@@ -4,7 +4,7 @@ import { generateStudy } from '../server/project-study.mjs';
 
 test('builds sourced rent and products with deterministic scenarios and no unsupported legal assertion', () => {
   const report = generateStudy({
-    activity:'rest', city:'الرياض', district:'العليا', rentType:'shop', area:60,
+    activity:'rest', city:'الرياض', district:'العليا', rentType:'shop', area:60, monthlyRent:10000,
     dailyOrders:50, price:40, variableRate:25, fixedCosts:15000
   }, 'complete');
   assert.equal(report.rent.monthly, 10000);
@@ -25,4 +25,13 @@ test('protects unknown locations and leaves calculations without a comparable re
   assert.deepEqual(report.financial.scenarios, []);
   assert.deepEqual(report.website, []);
   assert.deepEqual(report.marketing, []);
+});
+
+test('keeps archived rental estimates out of the financial result', () => {
+  const report = generateStudy({ city:'الرياض', district:'العليا', rentType:'shop', area:60,
+    dailyOrders:50, price:40, variableRate:25, fixedCosts:15000 }, 'complete');
+  assert.equal(report.rent.snapshot.avg, 2000);
+  assert.equal(report.rent.monthly, null);
+  assert.equal(report.rent.basis, 'missing');
+  assert.deepEqual(report.financial.scenarios, []);
 });

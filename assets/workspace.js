@@ -23,6 +23,9 @@
     file: ['ملف البيانات', 'Dataset'],
     fileHelp: ['CSV أو Excel أو JSON، حتى 2,000 صف و40 عمودًا. يبدأ الملف بعناوين فريدة وتُقرأ أول ورقة في Excel. تُحفَظ ملخصات الأعمدة في حسابك.',
       'CSV, Excel or JSON, up to 2,000 rows and 40 columns. Start with unique column names. Excel imports the first sheet. Column summaries are saved to your account.'],
+    fileSnapshot: ['تحليل لنسخة ملف مرفوعة. تاريخ التحليل لا يحدد فترة البيانات داخل الملف.',
+      'Analysis of an uploaded file snapshot. The analysis date does not establish the reporting period in the file.'],
+    analyzedAt: ['تاريخ التحليل','Analyzed on'],
     analyze: ['تحليل وحفظ الملخص', 'Analyze and save summary'],
     pending: ['جارٍ المعالجة…', 'Working…'], empty: ['لا توجد تحليلات محفوظة بعد.', 'No saved analyses yet.'],
     saved: ['حُفظ ملخص التحليل.', 'Analysis summary saved.'], csv: ['تنزيل CSV', 'Download CSV'], xlsx: ['تنزيل Excel', 'Download Excel'],
@@ -187,6 +190,8 @@
     downloads.append(print);
     bar.append(downloads);
     card.append(bar);
+    const analysisDate = new Intl.DateTimeFormat(lang, { dateStyle:'medium', timeStyle:'short' });
+    card.append(node('p', t('fileSnapshot') + ' ' + t('analyzedAt') + ' · ' + analysisDate.format(item.created)));
     const scroll = node('div');
     scroll.className = 'workspace-scroll';
     scroll.tabIndex = 0;

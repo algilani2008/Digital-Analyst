@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { generateStudy, studyKinds, studyOptions } from './project-study.mjs';
 
-const projectRoute = /^\/api\/projects\/([a-f0-9-]{36})\/workflow(?:\/(study|files)(?:\/([a-f0-9-]{36}))?)?$/;
+const projectRoute = /^\/api\/projects\/([a-f0-9-]{36})\/workflow(?:\/(study|files|market)(?:\/([a-f0-9-]{36}))?)?$/;
 const maxFileBytes = 700 * 1024;
 const projectFileLimit = 5;
 const accountByteLimit = 20 * 1024 * 1024;
@@ -42,7 +42,7 @@ function transaction(db, operation) {
   }
 }
 
-export function projectWorkflow(db, { json, readBody, RequestError }) {
+export function projectWorkflow(db, { json, readBody, RequestError, market }) {
   const record = db.prepare('SELECT kind, report FROM project_workflows WHERE account_id = ? AND project_id = ?');
   const log = db.prepare('INSERT INTO project_handoffs(project_id,account_id,department,action,detail,created) VALUES(?,?,?,?,?,?)');
   const files = db.prepare(`SELECT id, name, length(bytes) AS size, created
@@ -74,7 +74,12 @@ export function projectWorkflow(db, { json, readBody, RequestError }) {
       const handoffs = db.prepare(`SELECT department, action, detail, created FROM project_handoffs
         WHERE account_id = ? AND project_id = ? ORDER BY id`).all(owner, project);
       json(res, 200, { kind: current.kind, report: current.report ? JSON.parse(current.report) : null,
-        handoffs, files: files.all(owner, project), options: studyOptions, maxFileBytes });
+        market: market.current(), handoffs, files: files.all(owner, project), options: studyOptions, maxFileBytes });
+      return true;
+    }
+    if (req.method === 'POST' && action === 'market' && !file) {
+      await readBody(req);
+      json(res, 200, await market.refresh());
       return true;
     }
     if (req.method === 'POST' && action === 'study' && !file) {
@@ -88,7 +93,7 @@ export function projectWorkflow(db, { json, readBody, RequestError }) {
       const now = Date.now();
       transaction(db, () => {
         db.prepare('UPDATE project_workflows SET report = ? WHERE account_id = ? AND project_id = ?')
-          .run(JSON.stringify({ ...report, generated: now }), owner, project);
+          .run(JSON.stringify({ ...report, market: market.current(), generated: now }), owner, project);
         log.run(project, owner, 'studies', 'study_ready', null, now);
         if (report.website.length) log.run(project, owner, 'web', 'website_plan', null, now);
         if (report.marketing.length) log.run(project, owner, 'marketing', 'marketing_plan', null, now);
