@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; worker-src 'self'; form-action 'none'">
+  <title>مساحة التحليل | العالم الرقمي</title>
+  <link rel="icon" href="../assets/brand/favicon.svg">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/workspace.css">
+  <script defer src="../assets/theme.js"></script>
+  <script defer src="../assets/workspace.js"></script>
+</head>
+<body class="workspace">
+  <div class="workspace-shell">
+    <nav class="workspace-nav" aria-label="التنقل الرئيسي">
+      <a class="brand" href="../"><img width="38" height="38" src="../assets/brand/mark.svg" alt=""><span data-t="brand">العالم الرقمي</span></a>
+      <div class="workspace-actions">
+        <button class="btn btn-ghost" type="button" data-theme-toggle>المظهر</button>
+        <button class="btn btn-ghost" type="button" id="language">English</button>
+        <button class="btn btn-ghost" type="button" id="logout" data-t="logout" hidden>تسجيل الخروج</button>
+      </div>
+    </nav>
+    <main>
+      <header class="workspace-heading">
+        <h1 data-t="title">مساحة التحليل</h1>
+        <p id="workspace-email" dir="ltr" hidden></p>
+      </header>
+      <p id="message" class="workspace-message" role="status" data-t="loading">جارٍ التحقق من الاتصال…</p>
+      <section id="unavailable" class="workspace-card" hidden>
+        <h2 data-t="offlineTitle">مساحة التحليل تحتاج إلى الخادم</h2>
+        <p data-t="offlineText">يمكنك استخدام أدوات التحليل المجانية في متصفحك الآن.</p>
+        <a class="btn btn-primary" href="../tools.html" data-t="tools">الأدوات المجانية</a>
+        <a class="btn btn-ghost" href="../login.html" data-t="demo">البوابة التجريبية القديمة</a>
+      </section>
+      <section id="access" class="workspace-card workspace-auth" hidden>
+        <h2 id="access-title" data-t="login">تسجيل الدخول</h2>
+        <form id="access-form">
+          <label><span data-t="email">البريد الإلكتروني</span><input id="email" name="email" type="email" dir="ltr" autocomplete="username" maxlength="254" required></label>
+          <label><span data-t="password">كلمة المرور</span><input id="password" name="password" type="password" dir="ltr" autocomplete="current-password" maxlength="128" required></label>
+          <p id="password-help" data-t="passwordHelp" hidden>استخدم 12 حرفًا على الأقل.</p>
+          <button class="btn btn-primary" type="submit" id="access-submit" data-t="login">تسجيل الدخول</button>
+          <button class="btn btn-ghost" type="button" id="access-toggle" data-t="signup">إنشاء حساب</button>
+        </form>
+      </section>
+      <div class="workspace-layout" id="dashboard" hidden>
+        <aside class="workspace-card">
+          <h2 data-t="projects">المشاريع</h2>
+          <form id="project-form">
+            <label><span data-t="projectName">اسم المشروع</span><input name="name" maxlength="100" required></label>
+            <button type="submit" class="btn btn-primary" data-t="create">إنشاء مشروع</button>
+          </form>
+          <div class="workspace-projects" id="projects"></div>
+        </aside>
+        <section class="workspace-card" aria-labelledby="project-title">
+          <h2 id="project-title" data-t="noProject">أنشئ مشروعًا لتحليل ملفاتك</h2>
+          <form id="analysis-form" hidden>
+            <label><span data-t="file">ملف البيانات</span><input id="file" type="file" accept=".xlsx,.csv,.json" aria-describedby="file-help" required></label>
+            <p id="file-help" data-t="fileHelp">CSV أو Excel أو JSON، حتى 2,000 صف و40 عمودًا. يبدأ الملف بعناوين فريدة وتُقرأ أول ورقة في Excel. تُحفَظ ملخصات الأعمدة في حسابك.</p>
+            <label class="workspace-check"><input id="ordered" type="checkbox"><span data-t="ordered">الصفوف مرتبة زمنيًا وعلى فترات متساوية. احسب توقع الفترة التالية.</span></label>
+            <button type="submit" class="btn btn-primary" data-t="analyze">تحليل وحفظ الملخص</button>
+          </form>
+          <div id="results"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

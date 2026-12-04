@@ -1,0 +1,31 @@
+.home .wrap { max-width: 1240px; }
+.home nav.top { border-bottom: 1px solid var(--line); padding-block: 16px; }
+.home nav.top ul { justify-content: center; gap: 8px 20px; }
+.home nav.top ul a { display: inline-flex; align-items: center; min-height: 36px; }
+.home .nav-end { flex-wrap: wrap; }
+.home .hero {
+  position: relative; isolation: isolate; margin-block: 26px; overflow: hidden;
+  border-radius: 24px; padding: clamp(22px, 4.5vw, 68px); gap: clamp(24px, 4vw, 52px);
+  min-height: 450px; color: #f2fff9; background: #102a2a;
+  background-image: radial-gradient(ellipse at 22% 100%, #2a6053, transparent 67%);
+}
+.home .hero h1 { font-size: clamp(2.25rem, 5vw, 4.25rem); line-height: 1.16; }
+.home .hero .lead { color: #d2e7e0; }
+.home .hero .btn-primary { background: #c9eeb5; color: #153328; }
+.home .hero .btn-ghost { color: #f2fff9; border-color: #7aa499; }
+.home .hero .panel { color: var(--fg); padding: clamp(12px, 2vw, 24px); }
+.home .hero .kpis { gap: 8px; }
+.home .hero .kpi .value { text-align: start; font-size: clamp(1.05rem, 2vw, 1.5rem); }
+.home .hero a:focus-visible { outline-color: #e0f7d4; }
+.home .services { gap: 14px; }
+.home [data-theme-toggle] { min-height: 40px; }
+@media (max-width: 900px) {
+  .home .hero { min-height: auto; }
+  .home nav.top ul { justify-content: start; }
+}
+@media (max-width: 500px) {
+  .home nav.top { gap: 8px; }
+  .home .nav-end { margin-inline-start: 0; }
+  .home .hero { margin-block: 16px; }
+  .home .hero .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

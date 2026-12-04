@@ -1,0 +1,73 @@
+.workspace { margin: 0; min-height: 100vh; }
+.workspace [hidden] { display: none !important; }
+.workspace-shell { max-width: 1240px; margin-inline: auto; padding-bottom: 48px; }
+.workspace-nav {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+  gap: 12px; padding-block: 18px; border-bottom: 1px solid var(--line);
+}
+.workspace-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.workspace-actions .btn { padding: 6px 11px; min-height: 40px; }
+.workspace-heading {
+  margin-block: 28px 20px; padding: clamp(20px, 5vw, 48px);
+  border-radius: 22px; background: #102a2a; color: #f4fffc;
+  background-image: radial-gradient(ellipse at 18% 100%, #235a4e, transparent 65%);
+}
+.workspace-heading p { margin-top: 8px; color: #bce2d9; text-align: start; overflow-wrap: anywhere; }
+.workspace-heading p[dir="ltr"] { text-align: left; text-align: match-parent; }
+.workspace-card {
+  min-width: 0; background: var(--surface); border: 1px solid var(--line);
+  padding: clamp(16px, 3vw, 28px); border-radius: 18px; overflow-wrap: anywhere;
+}
+.workspace-card > p { margin-block: 8px 16px; }
+.workspace-card h2 { margin-bottom: 16px; font-size: clamp(1.16rem, 3vw, 1.5rem); }
+.workspace-auth { max-width: 520px; }
+.workspace form { display: flex; flex-direction: column; align-items: start; gap: 12px; }
+.workspace label { display: grid; gap: 5px; width: 100%; font-weight: 600; }
+.workspace input {
+  background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px;
+  min-height: 44px; min-width: 0; padding: 8px; font: inherit;
+}
+.workspace button:disabled { opacity: .55; cursor: wait; }
+.workspace-message { background: var(--accent-soft); padding: 8px 14px; border-radius: 8px; margin-bottom: 14px; }
+.workspace-error { border: 1px solid currentColor; }
+.workspace-layout { display: grid; grid-template-columns: minmax(210px, .85fr) minmax(0, 2.5fr); gap: 18px; align-items: start; }
+.workspace-projects { display: grid; gap: 6px; margin-top: 18px; }
+.workspace-projects .btn { text-align: start; overflow-wrap: anywhere; display: block; }
+.workspace-projects [aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+#file-help, #password-help, #results > p { color: var(--muted); font-size: .93rem; }
+#results { margin-top: 22px; display: grid; gap: 10px; }
+.workspace-report { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.workspace-report summary { cursor: pointer; background: var(--bg); font-weight: 600; padding: 10px 14px; }
+.workspace-report-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding: 8px 14px; }
+.workspace-scroll { max-width: 100%; overflow: auto; }
+.workspace-scroll:focus-visible { outline-offset: -2px; }
+.workspace table { border-collapse: collapse; width: 100%; }
+.workspace :is(td, th) { padding: 9px 12px; border-top: 1px solid var(--line); text-align: start; white-space: nowrap; }
+.workspace th[scope="row"] { white-space: normal; min-width: 120px; }
+@media (max-width: 720px) {
+  .workspace-layout { grid-template-columns: minmax(0, 1fr); }
+}
+.workspace .workspace-check { display: flex; align-items: center; gap: 10px; font-weight: 400; }
+.workspace-check input { inline-size: 20px; min-height: 20px; flex: none; accent-color: var(--accent); }
+.workspace-report-note { color: var(--muted); padding: 10px 14px; }
+@media print {
+  body.printing-report { padding: 0; background: white; color: black; }
+  .printing-report .workspace-shell { padding: 0; }
+  .printing-report :is(.workspace-nav, .workspace-heading, .workspace-message, .workspace-layout > aside,
+    .workspace-layout > section > h2, #analysis-form, .workspace-report:not(.report-to-print),
+    .workspace-report-bar .workspace-actions) { display: none !important; }
+  .printing-report :is(.workspace-layout, .workspace-card, #results, .workspace-report, .workspace-scroll) {
+    display: block; padding: 0; margin: 0; border: 0; border-radius: 0; background: white; overflow: visible;
+  }
+  .printing-report .workspace-report summary { background: white; }
+  .printing-report :is(th, td) { padding: 4px 6px; font-size: 9pt; white-space: normal; }
+  .printing-report table { table-layout: fixed; overflow-wrap: anywhere; }
+  .printing-report th[scope="row"] { min-width: 0; }
+  .printing-report tr { break-inside: avoid; }
+}
+@page { margin: 14mm; }
+@media print {
+  .printing-report .workspace-report summary { padding-inline: 0; list-style: none; }
+  .printing-report .workspace-report summary::-webkit-details-marker { display: none; }
+  .printing-report .workspace-report-bar { padding-inline: 0; }
+}

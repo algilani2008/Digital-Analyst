@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { backup, DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { createApp } from '../server/app.mjs';
+
+async function serve(t, options) {
+  const server = createApp(options);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => {
+    if (server.listening) return new Promise(resolve => server.close(resolve));
+  });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  return {
+    server,
+    request: (path, { body, cookie, headers } = {}) => fetch(base + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    })
+  };
+}
+
+const passphrase = 'Example-testing-2026';
+
+async function signup(request, email) {
+  const response = await request('/api/signup', { body: { email, password: passphrase } });
+  assert.equal(response.status, 201);
+  const header = response.headers.get('set-cookie');
+  assert.match(header, /HttpOnly; SameSite=Strict; Path=\//);
+  return header.split(';')[0];
+}
+
+test('creates an account, restores project analysis from a backup, isolates accounts, exports and revokes the session', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'digital-world-'));
+  const options = { database: join(directory, 'integration.sqlite') };
+  const first = await serve(t, options);
+  const { request } = first;
+  assert.equal((await request('/api/workspace')).status, 401);
+  const cookie = await signup(request, 'one@example.test');
+  const other = await signup(request, 'two@example.test');
+  const duplicate = await request('/api/signup', { body: { email: 'ONE@EXAMPLE.TEST', password: passphrase } });
+  assert.equal(duplicate.status, 409);
+  assert.equal((await request('/api/login', { body: { email: 'one@example.test', password: 'wrong' } })).status, 401);
+  assert.equal((await request('/api/workspace', { cookie: 'dw_session=' + '0'.repeat(64) })).status, 401);
+  const rejected = await request('/api/projects', { body: { name: 'Outside' }, cookie, headers: { Origin: 'https://other.example' } });
+  assert.equal(rejected.status, 403);
+  const created = await request('/api/projects', { body: { name: 'المبيعات' }, cookie });
+  assert.equal(created.status, 201);
+  const project = await created.json();
+  const path = '/api/projects/' + project.id + '/analyses';
+  const input = { name: 'sales.csv', rows: [['الفرع', 'Revenue'], ['Olaya', 30], ['Malaz', 50]] };
+  const forbiddenRead = await request(path, { cookie: other });
+  assert.equal(forbiddenRead.status, 404);
+  assert.equal((await request(path, { body: input, cookie: other })).status, 404);
+  const analysis = await request(path, { body: input, cookie });
+  assert.equal(analysis.status, 201);
+  const { id, report } = await analysis.json();
+  assert.equal(report.columns[1].average, 40);
+  const csvPath = '/api/analyses/' + id + '/csv?lang=ar';
+  assert.equal((await request(csvPath, { cookie: other })).status, 404);
+  assert.equal((await request(csvPath)).status, 401);
+
+  const restoredPath = join(directory, 'restored.sqlite');
+  const connection = new DatabaseSync(options.database);
+  try {
+    await backup(connection, restoredPath);
+  } finally {
+    connection.close();
+  }
+  await new Promise(resolve => first.server.close(resolve));
+  const second = await serve(t, { database: restoredPath });
+  try {
+    const saved = await second.request(path, { cookie });
+    assert.equal(saved.status, 200);
+    assert.equal((await saved.json())[0].id, id);
+    const csv = await second.request(csvPath, { cookie });
+    assert.match(csv.headers.get('content-disposition'), /^attachment/);
+    assert.match(await csv.text(), /"Revenue","0","2","30","50","80","40"/);
+    const login = await second.request('/api/login', { cookie, body: { email: 'one@example.test', password: passphrase } });
+    assert.equal(login.status, 200);
+    const nextCookie = login.headers.get('set-cookie').split(';')[0];
+    assert.equal((await second.request('/api/workspace', { cookie })).status, 401);
+    assert.equal((await second.request('/api/logout', { body: {}, cookie: nextCookie })).status, 200);
+    assert.equal((await second.request(path, { cookie: nextCookie })).status, 401);
+  } finally {
+    await new Promise(resolve => second.server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('enforces limits, content type and private file serving', async t => {
+  const { request } = await serve(t);
+  const cookie = await signup(request, 'quota@example.test');
+  for (let i = 0; i < 10; i++) {
+    assert.equal((await request('/api/projects', { body: { name: 'Project ' + i }, cookie })).status, 201);
+  }
+  assert.equal((await request('/api/projects', { body: { name: 'Project 11' }, cookie })).status, 409);
+  assert.equal((await request('/api/projects', { body: { name: 'A' }, cookie, headers: { 'Content-Type': 'text/plain' } })).status, 415);
+  assert.equal((await request('/api/projects', { body: { name: 'A'.repeat(1024 * 1024) }, cookie })).status, 413);
+  const workspace = await request('/api/workspace', { cookie });
+  assert.equal(workspace.headers.get('cache-control'), 'no-store');
+  assert.equal((await workspace.json()).projects.length, 10);
+  for (const path of ['/.storage/world.sqlite', '/server/app.mjs', '/AGENTS.md', '/.git/config']) {
+    assert.equal((await request(path)).status, 404);
+  }
+});
+
+test('sets a secure cookie for HTTPS and throttles repeated signup attempts', async t => {
+  const { request } = await serve(t, { publicOrigin: 'https://preview.example' });
+  const cookie = await signup(request, 'limited@example.test');
+  assert.match(cookie, /^__Host-dw_session=/);
+  for (let i = 0; i < 9; i++) {
+    assert.equal((await request('/api/signup', { body: { email: 'limited@example.test', password: passphrase } })).status, 409);
+  }
+  assert.equal((await request('/api/signup', { body: { email: 'limited@example.test', password: passphrase } })).status, 429);
+});
