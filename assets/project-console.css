@@ -29,3 +29,6 @@
   .printing-study .project-study-result { color: black; }
   .printing-study .project-study-result :is(a, p) { color: black; }
 }
+
+.project-report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media print { .printing-study .project-report-actions { display: none; } }

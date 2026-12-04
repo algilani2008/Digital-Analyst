@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+  <title>الاشتراكات والرصيد | العالم الرقمي</title>
+  <link rel="icon" href="../assets/brand/favicon.svg">
+  <link rel="stylesheet" href="../assets/site.css">
+  <link rel="stylesheet" href="../assets/workspace.css">
+  <link rel="stylesheet" href="../assets/billing.css">
+  <script defer src="../assets/theme.js"></script>
+  <script type="module" src="../assets/billing.js"></script>
+</head>
+<body class="workspace">
+  <div class="workspace-shell">
+    <nav class="workspace-nav" aria-label="التنقل الرئيسي">
+      <a class="brand" id="billing-workspace" href="./"><img width="38" height="38" src="../assets/brand/mark.svg" alt=""><span data-copy="workspace">مساحة التحليل</span></a>
+      <div class="workspace-actions">
+        <button class="btn btn-ghost" type="button" data-theme-toggle>المظهر</button>
+        <button class="btn btn-ghost" type="button" id="billing-language">English</button>
+      </div>
+    </nav>
+    <main class="billing-main">
+      <header class="workspace-heading">
+        <h1 data-copy="title">الاشتراكات والرصيد</h1>
+        <p data-copy="sandbox">الدفع هنا محاكاة. المبالغ المعروضة للتجربة فقط.</p>
+      </header>
+      <p id="billing-status" class="workspace-message" role="status" data-copy="loading">جارٍ تحميل الحساب…</p>
+      <a id="billing-signin" class="btn btn-primary" href="./" data-copy="signin" hidden>سجّل الدخول</a>
+      <div id="billing-content" hidden>
+        <section class="workspace-card billing-card" aria-labelledby="wallet-title">
+          <h2 id="wallet-title" data-copy="wallet">رصيد الذكاء الاصطناعي</h2>
+          <div id="billing-wallet" class="billing-metrics"></div>
+          <div class="billing-actions">
+            <p id="billing-term"></p>
+            <button class="btn btn-ghost" type="button" id="billing-cancel" data-copy="cancel" hidden>أوقف التجديد التجريبي</button>
+          </div>
+        </section>
+        <section id="billing-catalog" class="workspace-card billing-card" aria-labelledby="offers-title">
+          <div class="billing-section-head">
+            <h2 id="offers-title" data-copy="plans">باقات الاشتراك</h2>
+            <div class="billing-actions" id="billing-cycle" role="group" aria-label="مدة الاشتراك">
+              <button class="btn btn-ghost" type="button" data-cycle="monthly" aria-pressed="true" data-copy="monthly">شهري</button>
+              <button class="btn btn-ghost" type="button" data-cycle="annual" aria-pressed="false" data-copy="annual">سنوي</button>
+            </div>
+          </div>
+          <div id="billing-plans" class="billing-offers"></div>
+          <h3 data-copy="addCredits">شحن رصيد إضافي</h3>
+          <div id="billing-topups" class="billing-offers"></div>
+        </section>
+        <section class="workspace-card billing-card" aria-labelledby="transactions-title">
+          <h2 id="transactions-title" data-copy="orders">سجل الدفع التجريبي</h2>
+          <div id="billing-orders"></div>
+        </section>
+        <section class="workspace-card billing-card" aria-labelledby="assistant-title">
+          <h2 id="assistant-title" data-copy="assistant">مساعد دراسة المشروع</h2>
+          <p id="assistant-mode"></p>
+          <form id="billing-assistant">
+            <label for="assistant-project" data-copy="project">المشروع</label>
+            <select id="assistant-project" name="project" required></select>
+            <label for="assistant-question" data-copy="question">سؤالك عن الدراسة</label>
+            <textarea id="assistant-question" name="question" minlength="4" maxlength="1000" rows="3" required></textarea>
+            <label id="assistant-consent-label" class="workspace-check" hidden><input id="assistant-consent" type="checkbox"><span data-copy="consent">أوافق على إرسال سؤالي والمؤشرات المالية المجمعة إلى OpenAI. لا تضع بيانات شخصية في السؤال.</span></label>
+            <button class="btn btn-primary" type="submit" data-copy="ask">أرسل السؤال برصيد واحد</button>
+          </form>
+          <div id="assistant-response" class="billing-answer" aria-live="polite" hidden></div>
+        </section>
+        <section class="workspace-card billing-card" aria-labelledby="usage-title">
+          <h2 id="usage-title" data-copy="usage">آخر استخدامات الذكاء الاصطناعي</h2>
+          <div id="billing-usage"></div>
+          <details>
+            <summary data-copy="accountDetails">معرّف الحساب لإعداد الخادم</summary>
+            <p id="provider-billing" hidden><a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer" data-copy="providerLink">إعدادات رصيد مزود OpenAI</a></p>
+            <p><code id="billing-account"></code></p>
+          </details>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

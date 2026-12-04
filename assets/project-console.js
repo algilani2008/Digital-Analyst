@@ -57,6 +57,7 @@ const labels = {
   breakEven: ['طلبات التعادل شهريًا', 'Monthly break-even orders'],
   missingBreakEven: ['يتعذر حساب التعادل عند هامش مساهمة يساوي صفرًا.', 'Break-even is unavailable at a zero contribution margin.'],
   print: ['طباعة أو حفظ الدراسة PDF', 'Print or save study as PDF'],
+  assistantLink: ['اسأل مساعد الدراسة', 'Ask the study assistant'],
   quota_exceeded: ['بلغت الحد الأقصى للمرفقات في هذا المشروع.', 'This project has reached its attachment limit.'],
   invalid_fields: ['تحقق من المدخلات والقيم المطلوبة.', 'Check the required inputs and values.'],
   invalid_file: ['استخدم نوعًا مدعومًا وحجمًا لا يتجاوز ٧٠٠ كيلوبايت.', 'Use a supported file that is at most 700 KB.'],
@@ -184,7 +185,12 @@ export async function mountProjectConsole({ panel, project, request, api, lang, 
       addEventListener('afterprint', () => document.body.classList.remove('printing-study'), { once: true });
       window.print();
     };
-    report.append(title, element('p', t('scope')), printButton);
+    const questionLink = element('a', t('assistantLink'), {
+      class: 'btn btn-ghost', href: 'billing.html?project=' + encodeURIComponent(project.id) + '&lang=' + lang + '#assistant-title'
+    });
+    const actions = element('div', null, { class:'project-report-actions' });
+    actions.append(printButton, questionLink);
+    report.append(title, element('p', t('scope')), actions);
 
     const listing = data.products.map(item => {
       const row = element('li');

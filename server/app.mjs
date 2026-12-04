@@ -7,10 +7,11 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { limits, reportCsv, reportRows, summarize } from './analytics.mjs';
+import { billingService } from './billing.mjs';
 import { projectWorkflow, workflowKind } from './project-workflow.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const migrations = ['001.sql', '002.sql', '003.sql'].map(file => readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8'));
+const migrations = ['001.sql', '002.sql', '003.sql', '004.sql'].map(file => readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8'));
 const departments = new Set(JSON.parse(readFileSync(new URL('../assets/office-team.json', import.meta.url), 'utf8')).map(room => room.id));
 const threeAssets = new Map(['three.module.js', 'three.core.js'].map(file => [
   'assets/three/' + file, 'node_modules/three/build/' + file
@@ -24,7 +25,7 @@ const projectPath = new RegExp('^/api/projects/(' + idPattern + ')/analyses$');
 const exportPath = new RegExp('^/api/analyses/(' + idPattern + ')/(csv|xlsx)$');
 const publicPages = new Set(['index.html', '404.html', 'tools.html', 'systems.html', 'feasibility.html',
   'services.html', 'pricing.html', 'support.html', 'office.html', 'login.html', 'portal/index.html', 'portal/portal.js', 'admin/index.html', 'admin/admin.js',
-  'workspace/index.html', 'robots.txt', 'sitemap.xml']);
+  'workspace/index.html', 'workspace/billing.html', 'robots.txt', 'sitemap.xml']);
 const videoPaths = new Set(['assets/media/digital-world.mp4', 'assets/media/digital-world.webm']);
 const captionsPath = 'assets/media/digital-world.en.vtt';
 const mime = new Map(Object.entries({
@@ -156,7 +157,7 @@ function staticFile(req, res, url) {
   return true;
 }
 
-export function createApp({ database = ':memory:', publicOrigin = '' } = {}) {
+export function createApp({ database = ':memory:', publicOrigin = '', billingConfig = process.env } = {}) {
   if (publicOrigin && new URL(publicOrigin).origin !== publicOrigin) throw new Error('Invalid APP_ORIGIN');
   if (database !== ':memory:') mkdirSync(dirname(resolve(database)), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(database);
@@ -173,6 +174,7 @@ export function createApp({ database = ':memory:', publicOrigin = '' } = {}) {
     throw error;
   }
   const workflow = projectWorkflow(db, { json, readBody, RequestError });
+  const billing = billingService(db, { json, readBody, RequestError }, billingConfig);
   const secure = publicOrigin.startsWith('https://');
   const sessionPattern = secure ? /(?:^|;\s*)__Host-dw_session=([a-f0-9]{64})(?:;|$)/ : /(?:^|;\s*)dw_session=([a-f0-9]{64})(?:;|$)/;
   const tokenOf = req => req.headers.cookie?.match(sessionPattern)?.[1];
@@ -212,6 +214,7 @@ export function createApp({ database = ':memory:', publicOrigin = '' } = {}) {
   async function api(req, res, url) {
     const { method } = req;
     const path = url.pathname;
+    if (await billing.webhook(req, res, path)) return;
     if (method === 'POST') authorizeOrigin(req, publicOrigin);
     if (path === '/api/health' && method === 'GET') return json(res, 200, { ready: true });
     if ((path === '/api/signup' || path === '/api/login') && method === 'POST') {
@@ -238,6 +241,7 @@ export function createApp({ database = ':memory:', publicOrigin = '' } = {}) {
     }
 
     const owner = authenticate(req);
+    if (await billing.route(req, res, path, owner)) return;
     if (path === '/api/logout' && method === 'POST') {
       await readBody(req);
       db.prepare('DELETE FROM sessions WHERE hash = ?').run(digest(tokenOf(req)));

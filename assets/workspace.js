@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const label = {
     brand: ['العالم الرقمي', 'Digital World'], title: ['مساحة التحليل', 'Analytics workspace'],
-    logout: ['تسجيل الخروج', 'Sign out'], loading: ['جارٍ التحقق من الاتصال…', 'Checking connection…'],
+    billing: ['الاشتراكات والرصيد', 'Subscriptions and credits'], logout: ['تسجيل الخروج', 'Sign out'], loading: ['جارٍ التحقق من الاتصال…', 'Checking connection…'],
     offlineTitle: ['مساحة التحليل تحتاج إلى الخادم', 'The analytics workspace requires a server'],
     offlineText: ['يمكنك استخدام أدوات التحليل المجانية في متصفحك الآن.', 'You can still use the free analytics tools in your browser.'],
     tools: ['الأدوات المجانية', 'Free tools'], demo: ['البوابة التجريبية القديمة', 'Legacy demo portal'],
@@ -53,6 +53,7 @@
   try { lang ||= localStorage.getItem('da_lang'); } catch {}
   lang = lang === 'en' ? 'en' : 'ar';
   const t = key => (label[key] || label.server_error)[lang === 'en' ? 1 : 0];
+  $('workspace-billing').href = 'billing.html?lang=' + lang;
   const parameters = new URLSearchParams(location.search);
   const fromOffice = parameters.get('from') === 'office';
   const officeTeams = new URL('office-team.json', document.currentScript.src);
