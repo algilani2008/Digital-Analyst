@@ -28,3 +28,12 @@ body.public { margin: 0; }
   .public .home-grid a { min-height: 0; }
   .public .nav-end .btn { padding: 5px 9px; }
 }
+.public section.public-product { border-top: 0; padding-top: 0; }
+.public .public-product > .sec-head {
+  max-width: none; border-radius: 19px; padding: clamp(20px, 4vw, 44px);
+  background: radial-gradient(ellipse at 4% 100%, #2b5b4b, #112c24 65%);
+  color: #f2fff8;
+}
+.public .public-product > .sec-head h1 { font-size: clamp(1.85rem, 4vw, 3.05rem); }
+.public .public-product > .sec-head p { max-width: 65ch; color: #dcece5; }
+.public .public-product > .sec-head a { color: #c9eeb5; }

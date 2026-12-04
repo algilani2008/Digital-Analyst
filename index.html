@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Readex+Pro:wght@500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="assets/site.css?v=10">
 <link rel="stylesheet" href="assets/public.css">
-<link rel="stylesheet" href="assets/home.css?v=2">
+<link rel="stylesheet" href="assets/home.css?v=3">
 </head><body class="public home">
 <a class="skip" href="#top">تخطَّ إلى المحتوى</a>
 <div class="wrap" dir="rtl" lang="ar">
@@ -45,6 +45,9 @@
         <a class="btn btn-primary" href="workspace/?mode=signup">ابدأ التحليل</a>
         <a class="btn btn-ghost" href="office.html">استكشف المكتب الافتراضي</a>
       </div>
+      <a class="home-tour" id="tour-open" href="assets/media/digital-world.mp4">
+        <span class="tour-play" aria-hidden="true"></span><span>شاهد كيف تعمل المنصة</span><small>٣٣ ثانية</small>
+      </a>
     </div>
 
     <div class="panel" aria-label="نموذج لوحة معلومات">
@@ -75,6 +78,23 @@
     </div>
   </section>
   </main>
+  <dialog class="tour-dialog" id="tour-dialog" aria-labelledby="tour-title">
+    <div class="tour-heading">
+      <h2 id="tour-title">من تسليم المشروع إلى التقرير</h2>
+      <form method="dialog"><button class="btn btn-ghost btn-sm" type="submit" autofocus>إغلاق الفيديو</button></form>
+    </div>
+    <video id="tour-video" controls playsinline preload="none" data-poster="assets/media/digital-world-poster.webp" aria-label="جولة في منصة العالم الرقمي"></video>
+    <details class="tour-transcript">
+      <summary>وصف مشاهد الفيديو</summary>
+      <ol>
+        <li>اختيار قسم تحليل البيانات وذكاء الأعمال من المكتب الافتراضي.</li>
+        <li>تسجيل هدف مقارنة مبيعات الفروع داخل حساب العميل.</li>
+        <li>رفع ملف Excel تجريبي والضغط على «تحليل وحفظ الملخص».</li>
+        <li>مراجعة إجمالي الإيرادات البالغ ٣٥٬٦٠٠ ر.س والقيمة المفقودة في عدد الطلبات.</li>
+        <li>تنزيل التقرير بصيغة Excel أو CSV، أو حفظه PDF بالعربية.</li>
+      </ol>
+    </details>
+  </dialog>
   <footer class="public-footer">
     <a class="brand" href="index.html">العالم الرقمي</a>
     <span id="foot-reach"></span>
@@ -82,8 +102,9 @@
   </footer>
 </div>
 <script src="assets/site-navigation.js"></script>
-<script src="assets/i18n.js?v=12"></script>
+<script src="assets/i18n.js?v=13"></script>
 <script src="assets/theme.js"></script>
 <script src="assets/site-footer.js?v=11"></script>
 <script src="assets/site-chart.js"></script>
+<script src="assets/site-tour.js"></script>
 </body></html>

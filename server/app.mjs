@@ -24,11 +24,14 @@ const exportPath = new RegExp('^/api/analyses/(' + idPattern + ')/(csv|xlsx)$');
 const publicPages = new Set(['index.html', '404.html', 'tools.html', 'systems.html', 'feasibility.html',
   'services.html', 'pricing.html', 'support.html', 'office.html', 'login.html', 'portal/index.html', 'portal/portal.js', 'admin/index.html', 'admin/admin.js',
   'workspace/index.html', 'robots.txt', 'sitemap.xml']);
+const videoPaths = new Set(['assets/media/digital-world.mp4', 'assets/media/digital-world.webm']);
+const captionsPath = 'assets/media/digital-world.en.vtt';
 const mime = new Map(Object.entries({
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml',
   '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
-  '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8'
+  '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8',
+  '.mp4': 'video/mp4', '.webm': 'video/webm', '.vtt': 'text/vtt; charset=utf-8'
 }));
 
 class RequestError extends Error {
@@ -102,22 +105,53 @@ function cookie(value, age, secure) {
   return name + '=' + value + '; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + age + (secure ? '; Secure' : '');
 }
 
+function videoRange(header, size) {
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header);
+  if (!match || (!match[1] && !match[2])) return null;
+  if (!match[1]) {
+    const count = Number(match[2]);
+    return count > 0 ? { start: Math.max(0, size - count), end: size - 1 } : null;
+  }
+  const start = Number(match[1]);
+  const end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  return start < size && end >= start ? { start, end } : null;
+}
+
 function staticFile(req, res, url) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   let path;
   try { path = decodeURIComponent(url.pathname).replace(/^\//, ''); }
   catch { return false; }
   if (!path || path.endsWith('/')) path += 'index.html';
-  if (!publicPages.has(path) && !/^(assets\/|data\/).+\.(?:css|js|json|svg|jpg|webp|png)$/i.test(path)) return false;
+  if (!videoPaths.has(path) && path !== captionsPath && !publicPages.has(path) && !/^(assets\/|data\/).+\.(?:css|js|json|svg|jpg|webp|png)$/i.test(path)) return false;
   if (path.split('/').some(part => part.startsWith('.'))) return false;
   const full = resolve(root, threeAssets.get(path) || path);
   if (!full.startsWith(resolve(root) + sep)) return false;
   let file;
   try { file = statSync(full); } catch { return false; }
   if (!file.isFile()) return false;
-  res.writeHead(200, { 'Content-Length': file.size, 'Content-Type': mime.get(extname(full)) || 'application/octet-stream' });
+  const headers = { 'Content-Length': file.size, 'Content-Type': mime.get(extname(full)) || 'application/octet-stream' };
+  let range;
+  if (videoPaths.has(path)) {
+    headers['Accept-Ranges'] = 'bytes';
+    if (req.method === 'GET' && req.headers.range && !req.headers['if-range']) {
+      range = videoRange(req.headers.range, file.size);
+      if (!range) {
+        res.writeHead(416, { ...headers, 'Content-Length': 0, 'Content-Range': 'bytes */' + file.size });
+        res.end();
+        return true;
+      }
+      headers['Content-Length'] = range.end - range.start + 1;
+      headers['Content-Range'] = `bytes ${range.start}-${range.end}/${file.size}`;
+    }
+  }
+  res.writeHead(range ? 206 : 200, headers);
   if (req.method === 'HEAD') res.end();
-  else createReadStream(full).on('error', () => res.destroy()).pipe(res);
+  else {
+    const stream = createReadStream(full, range);
+    res.on('close', () => stream.destroy());
+    stream.on('error', () => res.destroy()).pipe(res);
+  }
   return true;
 }
 

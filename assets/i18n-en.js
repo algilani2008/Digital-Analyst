@@ -64,3 +64,17 @@ Object.assign(window.DA_EN, {
   "جهّز طلبك للتواصل": "Prepare your request",
   "جهّز الطلب": "Prepare request"
 });
+
+Object.assign(window.DA_EN, {
+  "شاهد كيف تعمل المنصة": "Watch how the platform works",
+  "٣٣ ثانية": "33 seconds",
+  "من تسليم المشروع إلى التقرير": "From project brief to report",
+  "إغلاق الفيديو": "Close video",
+  "جولة في منصة العالم الرقمي": "Digital World platform tour",
+  "وصف مشاهد الفيديو": "Video description",
+  "اختيار قسم تحليل البيانات وذكاء الأعمال من المكتب الافتراضي.": "Choose Analytics and BI in the virtual office.",
+  "تسجيل هدف مقارنة مبيعات الفروع داخل حساب العميل.": "Record the goal of comparing branch sales in the customer account.",
+  "رفع ملف Excel تجريبي والضغط على «تحليل وحفظ الملخص».": "Upload a sample Excel file and select Analyze and save summary.",
+  "مراجعة إجمالي الإيرادات البالغ ٣٥٬٦٠٠ ر.س والقيمة المفقودة في عدد الطلبات.": "Review total revenue of SAR 35,600 and one missing order count.",
+  "تنزيل التقرير بصيغة Excel أو CSV، أو حفظه PDF بالعربية.": "Download Excel or CSV, or save a PDF in Arabic."
+});

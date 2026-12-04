@@ -29,3 +29,35 @@
   .home .hero { margin-block: 16px; }
   .home .hero .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.home-tour {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+  min-height: 42px;
+  color: #e6f6e8;
+  font-weight: 600;
+  text-decoration: none;
+}
+.home-tour:hover span:not(.tour-play) { text-decoration: underline; text-underline-offset: 3px; }
+.home-tour small { color: #c3dbcf; font-weight: 400; }
+.tour-play {
+  display: grid; place-items: center; inline-size: 29px; block-size: 29px; border-radius: 50%;
+  border: 1px solid #abcebb; color: #d5f395;
+}
+.tour-play::before { content: ""; border-left: 8px solid currentColor; border-block: 5px solid transparent; margin-left: 2px; }
+.tour-dialog {
+  padding: clamp(10px, 2vw, 18px); width: min(920px, calc(100% - 24px)); max-width: none;
+  max-height: calc(100dvh - 24px); border: 1px solid var(--line); border-radius: 16px;
+  color: var(--fg); background: var(--surface); box-shadow: 0 16px 60px #0008;
+}
+.tour-dialog::backdrop { background: #091a16db; }
+.tour-heading { display: flex; align-items: center; gap: 8px 14px; justify-content: space-between; flex-wrap: wrap; margin-bottom: 9px; }
+.tour-heading h2 { font-size: clamp(1.05rem, 2.5vw, 1.5rem); }
+.tour-heading form { margin: 0; }
+.tour-heading .btn { min-height: 36px; }
+.tour-dialog video { display: block; width: 100%; max-height: 60dvh; aspect-ratio: 16 / 9; border-radius: 9px; background: #102a25; }
+.tour-transcript { margin-top: 10px; }
+.tour-transcript summary { cursor: pointer; font-weight: 600; }
+.tour-transcript ol { margin-block: 8px 2px; padding-inline-start: 25px; }
