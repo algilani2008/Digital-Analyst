@@ -1,6 +1,7 @@
 (() => {
   const api = new URL('../api/', document.currentScript.src);
   const workerUrl = new URL('workspace-worker.js', document.currentScript.src);
+  const projectConsole = import(new URL('project-console.js', document.currentScript.src)).catch(() => null);
   const $ = id => document.getElementById(id);
   const label = {
     brand: ['العالم الرقمي', 'Digital World'], title: ['مساحة التحليل', 'Analytics workspace'],
@@ -12,6 +13,8 @@
     email: ['البريد الإلكتروني', 'Email'], password: ['كلمة المرور', 'Password'],
     passwordHelp: ['استخدم 12 حرفًا على الأقل.', 'Use at least 12 characters.'], projects: ['المشاريع', 'Projects'],
     projectName: ['اسم المشروع', 'Project name'], create: ['إنشاء مشروع', 'Create project'],
+    projectKind: ['نوع المشروع', 'Project type'],
+    complete: ['مشروع متكامل', 'Complete project'], feasibility: ['دراسة جدوى', 'Feasibility study'], website: ['تصميم أو تطوير موقع', 'Website design or development'], marketing: ['خطة تسويق', 'Marketing plan'],
     department: ['القسم', 'Department'], brief: ['هدف المشروع', 'Project objective'],
     saveBrief: ['احفظ ملخص المشروع', 'Save project brief'],
     recordedBrief: ['ملخص التسليم المحفوظ', 'Saved project brief'],
@@ -103,6 +106,8 @@
     project = null;
     selection++;
     $('dashboard').hidden = true;
+    $('project-workflow').hidden = true;
+    $('project-workflow').replaceChildren();
     $('results').replaceChildren();
     $('projects').replaceChildren();
     $('analysis-form').reset();
@@ -123,6 +128,7 @@
     const enabled = active && departments.length > 0;
     $('intake-fields').hidden = !enabled;
     $('intake-department').disabled = !enabled;
+    $('intake-kind').disabled = !enabled;
     $('intake-brief').disabled = !enabled;
     $('project-submit').textContent = t(enabled ? 'saveBrief' : 'create');
     if (!enabled) return;
@@ -130,6 +136,11 @@
       const option = node('option', room.name[lang === 'en' ? 1 : 0]);
       option.value = room.id;
       option.selected = room.id === parameters.get('department');
+      return option;
+    }));
+    $('intake-kind').replaceChildren(...['complete', 'feasibility', 'website', 'marketing'].map(kind => {
+      const option = node('option', t(kind));
+      option.value = kind;
       return option;
     }));
   }
@@ -219,6 +230,15 @@
     $('brief-summary').hidden = !item.brief;
     $('brief-department').textContent = room ? room.name[lang === 'en' ? 1 : 0] : '';
     $('brief-content').textContent = item.brief || '';
+    $('project-workflow').hidden = true;
+    $('project-workflow').replaceChildren();
+    if (item.brief) projectConsole.then(module => {
+      if (id !== selection) return;
+      module?.mountProjectConsole({
+        panel: $('project-workflow'), project: item, request, api, lang, departments,
+        isCurrent: () => id === selection
+      });
+    });
     $('analysis-form').hidden = false;
     $('analysis-form').reset();
     $('results').replaceChildren(node('p', t('pending')));

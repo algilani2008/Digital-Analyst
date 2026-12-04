@@ -111,5 +111,5 @@
   button();
   if (lang !== "en") return;
   document.documentElement.classList.add("i18n-wait"); setTimeout(function () { document.documentElement.classList.remove("i18n-wait"); }, 2500);
-  var s = document.createElement("script"); s.src = BASE + "assets/i18n-en.js?v=13"; s.onload = start; s.onerror = function () { document.documentElement.classList.remove("i18n-wait"); }; document.head.appendChild(s);
+  var s = document.createElement("script"); s.src = BASE + "assets/i18n-en.js?v=14"; s.onload = start; s.onerror = function () { document.documentElement.classList.remove("i18n-wait"); }; document.head.appendChild(s);
 })();

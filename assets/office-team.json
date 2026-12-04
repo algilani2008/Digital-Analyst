@@ -50,12 +50,12 @@
     "id": "management",
     "color": "#e5bd78",
     "name": [
-      "الإدارة والتسليم",
-      "Project delivery"
+      "مكتب المدير العام والتسليم",
+      "General management and delivery"
     ],
     "description": [
-      "تحديد النطاق والمخرجات، ثم توزيع مراحل المشروع ومراجعة التسليم.",
-      "Define scope and deliverables, organize milestones, and review delivery."
+      "يستقبل هدف المشروع والملفات في سجل واحد، ويعرض توزيع العمل وإرجاع المسودة للمراجعة.",
+      "Receives objectives and files in one register, shows routing, and returns the draft for review."
     ],
     "roles": [
       {
@@ -83,12 +83,12 @@
       {
         "portrait": 13,
         "name": [
-          "المديرة التنفيذية",
-          "Managing director"
+          "المدير العام",
+          "General manager"
         ],
         "description": [
-          "تضبط معايير التسليم وتراجع أولويات المشاريع.",
-          "Sets delivery standards and reviews project priorities."
+          "يتابع استلام الملفات وتوزيع العمل ومراجعة مسودة التسليم.",
+          "Oversees file intake, routing and draft review."
         ]
       }
     ]
@@ -277,6 +277,147 @@
         "description": [
           "يحافظ على نظافة المكتب ويجهّز القاعات للاجتماعات.",
           "Maintains the office and prepares meeting rooms."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "studies",
+    "color": "#d6b379",
+    "name": [
+      "دراسات المشاريع والجدوى",
+      "Project studies and feasibility"
+    ],
+    "description": [
+      "تحليل النشاط والحي والإيجار والمنتجات، وحساب السيناريوهات المالية وتجهيز قائمة المتطلبات.",
+      "Assess location, rent and products, calculate financial scenarios, and prepare regulatory checks."
+    ],
+    "roles": [
+      {
+        "portrait": 18,
+        "name": [
+          "استشارية دراسات الجدوى",
+          "Feasibility consultant"
+        ],
+        "description": [
+          "تحدد فرضيات المشروع وتقارن السيناريوهات.",
+          "Defines project assumptions and compares scenarios."
+        ]
+      },
+      {
+        "portrait": 19,
+        "name": [
+          "محلل مالي",
+          "Financial analyst"
+        ],
+        "description": [
+          "يحسب الإيرادات والتكاليف ونقطة التعادل.",
+          "Calculates revenue, costs and break-even."
+        ]
+      },
+      {
+        "portrait": 20,
+        "name": [
+          "أخصائية التراخيص",
+          "Licensing specialist"
+        ],
+        "description": [
+          "تجمع روابط الجهات الحكومية وأسئلة المراجعة.",
+          "Collects official references and verification questions."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "web",
+    "color": "#9dc2cb",
+    "name": [
+      "تصميم وبرمجة المواقع",
+      "Web design and development"
+    ],
+    "description": [
+      "تحديد تجربة الموقع، وبنية الصفحات، والتكاملات قبل البناء والإطلاق.",
+      "Define the website experience, page structure and integrations before launch."
+    ],
+    "roles": [
+      {
+        "portrait": 21,
+        "name": [
+          "مصممة واجهات المواقع",
+          "Website interface designer"
+        ],
+        "description": [
+          "تصمم الصفحات والرحلة على الجوال.",
+          "Designs pages and the mobile journey."
+        ]
+      },
+      {
+        "portrait": 22,
+        "name": [
+          "مبرمج مواقع",
+          "Web programmer"
+        ],
+        "description": [
+          "يحدد منطق النماذج والطلبات والتكاملات.",
+          "Defines forms, requests and integrations."
+        ]
+      },
+      {
+        "portrait": 23,
+        "name": [
+          "مطور نشر المواقع",
+          "Web deployment engineer"
+        ],
+        "description": [
+          "يحدد التشغيل والأداء والاختبارات قبل النشر.",
+          "Defines hosting, performance and pre-launch checks."
+        ]
+      }
+    ]
+  },
+  {
+    "id": "marketing",
+    "color": "#bda0d0",
+    "name": [
+      "التسويق والنمو",
+      "Marketing and growth"
+    ],
+    "description": [
+      "تحديد الجمهور والعرض، وتجهيز خطة محتوى وتجارب تسويقية قابلة للقياس.",
+      "Define the audience and offer, then prepare a measurable content and campaign plan."
+    ],
+    "roles": [
+      {
+        "portrait": 24,
+        "name": [
+          "أخصائية استراتيجية التسويق",
+          "Marketing strategist"
+        ],
+        "description": [
+          "تحدد الشرائح والعروض وقنوات الوصول.",
+          "Defines segments, offers and channels."
+        ]
+      },
+      {
+        "portrait": 25,
+        "name": [
+          "أخصائي الحملات الرقمية",
+          "Digital campaigns specialist"
+        ],
+        "description": [
+          "يخطط لاختبار الحملات وقياس تكلفة الاكتساب.",
+          "Plans campaign tests and acquisition measurement."
+        ]
+      },
+      {
+        "portrait": 26,
+        "name": [
+          "أخصائية المحتوى ومحركات البحث",
+          "Content and SEO specialist"
+        ],
+        "description": [
+          "تخطط للمحتوى والوصول العضوي.",
+          "Plans content and organic discovery."
         ]
       }
     ]

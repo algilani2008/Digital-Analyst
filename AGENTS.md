@@ -10,6 +10,7 @@ This repository is **Digital World (العالم الرقمي)**, a subscription
 4. **Write code and run tests**; for each feature report tested/not tested, links to commits/PRs, and any external blocker. If the execution environment lacks shell, browser, deployment or write access, be explicit; do not claim complete implementation.
 5. Keep a current `DEVELOPMENT_STATUS.md` checklist: completed + tested, in progress, remaining, exact next command, environment variables required. Do not quietly replace functioning flows with demonstrations.
 6. No need to ask owner about ordinary UI, code, library or architecture choices. Obtain explicit permission for spending, production release, live payments, or destructive migrations.
+7. For each completed update, keep the working source in the execution environment, push the reviewed revision to GitHub, and prepare a versioned source ZIP for the owner’s desktop. Use `scripts/export-source.sh` on a committed revision and share the matching GitHub archive link when the owner’s device is unavailable. Never include customer files, local databases or credentials in the source archive.
 
 ## Product and UX
 - Premium cohesive responsive accessible design, Arabic RTL + English LTR, light/dark modes, mobile/tablet/desktop. Build homepage, features, use cases, pricing, FAQ, legal/help/contact, login/register/reset, authenticated workspace and owner admin dashboard.

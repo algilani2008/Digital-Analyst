@@ -7,9 +7,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { limits, reportCsv, reportRows, summarize } from './analytics.mjs';
+import { projectWorkflow, workflowKind } from './project-workflow.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const migrations = ['001.sql', '002.sql'].map(file => readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8'));
+const migrations = ['001.sql', '002.sql', '003.sql'].map(file => readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8'));
 const departments = new Set(JSON.parse(readFileSync(new URL('../assets/office-team.json', import.meta.url), 'utf8')).map(room => room.id));
 const threeAssets = new Map(['three.module.js', 'three.core.js'].map(file => [
   'assets/three/' + file, 'node_modules/three/build/' + file
@@ -171,6 +172,7 @@ export function createApp({ database = ':memory:', publicOrigin = '' } = {}) {
     db.close();
     throw error;
   }
+  const workflow = projectWorkflow(db, { json, readBody, RequestError });
   const secure = publicOrigin.startsWith('https://');
   const sessionPattern = secure ? /(?:^|;\s*)__Host-dw_session=([a-f0-9]{64})(?:;|$)/ : /(?:^|;\s*)dw_session=([a-f0-9]{64})(?:;|$)/;
   const tokenOf = req => req.headers.cookie?.match(sessionPattern)?.[1];
@@ -258,13 +260,15 @@ export function createApp({ database = ':memory:', publicOrigin = '' } = {}) {
       }
       const id = randomUUID();
       const now = Date.now();
-      const created = db.prepare(`INSERT INTO projects (id, account_id, name, created, department, brief)
-        SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM projects WHERE account_id = ?) < ?`)
-        .run(id, owner, name, now, department, brief, owner, limits.projects);
+      let kind;
+      try { kind = workflowKind(input.kind); }
+      catch { throw new RequestError(400, 'invalid_fields'); }
+      const created = workflow.createProject(owner, { id, name, department, brief, kind, now, limit: limits.projects });
       if (!created.changes) throw new RequestError(409, 'quota_exceeded');
       audit.run(owner, department ? 'project.brief_recorded' : 'project.created', now);
       return json(res, 201, { id, name, department, brief });
     }
+    if (await workflow.route(req, res, path, owner)) return;
     const project = path.match(projectPath)?.[1];
     if (project && (method === 'GET' || method === 'POST')) {
       if (!db.prepare('SELECT 1 FROM projects WHERE id = ? AND account_id = ?').get(project, owner)) {

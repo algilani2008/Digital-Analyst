@@ -9,6 +9,7 @@
   <link rel="icon" href="../assets/brand/favicon.svg">
   <link rel="stylesheet" href="../assets/site.css">
   <link rel="stylesheet" href="../assets/workspace.css">
+  <link rel="stylesheet" href="../assets/project-console.css">
   <script defer src="../assets/theme.js"></script>
   <script defer src="../assets/workspace.js"></script>
 </head>
@@ -52,6 +53,8 @@
             <div class="workspace-intake" id="intake-fields" hidden>
               <label for="intake-department" data-t="department">القسم</label>
               <select name="department" id="intake-department" disabled required></select>
+              <label for="intake-kind" data-t="projectKind">نوع المشروع</label>
+              <select name="kind" id="intake-kind" disabled required></select>
               <label><span data-t="brief">هدف المشروع</span><textarea name="brief" id="intake-brief" rows="4" maxlength="1200" disabled required></textarea></label>
             </div>
             <button type="submit" class="btn btn-primary" id="project-submit" data-t="create">إنشاء مشروع</button>
@@ -65,6 +68,7 @@
             <p id="brief-department"></p>
             <p id="brief-content" dir="auto"></p>
           </aside>
+          <section id="project-workflow" class="project-workflow" hidden></section>
           <form id="analysis-form" hidden>
             <label><span data-t="file">ملف البيانات</span><input id="file" type="file" accept=".xlsx,.csv,.json" aria-describedby="file-help" required></label>
             <p id="file-help" data-t="fileHelp">CSV أو Excel أو JSON، حتى 2,000 صف و40 عمودًا. يبدأ الملف بعناوين فريدة وتُقرأ أول ورقة في Excel. تُحفَظ ملخصات الأعمدة في حسابك.</p>

@@ -33,7 +33,7 @@ test('visit 3D departments and save an authenticated project brief', async ({ pa
   await page.setViewportSize({ width: 1440, height: 940 });
   await page.goto('/office.html');
   const departments = page.getByRole('group', { name: 'اختيار القسم' });
-  await expect(departments.getByRole('button')).toHaveCount(6);
+  await expect(departments.getByRole('button')).toHaveCount(9);
   await departments.getByRole('button', { name: 'التشغيل والخدمات المكتبية' }).click();
   await expect(page.getByText('مسؤول الخدمات المكتبية والضيافة')).toBeVisible();
   await expect(page.getByText('مسؤول النظافة وتجهيز المكتب')).toBeVisible();
@@ -43,6 +43,10 @@ test('visit 3D departments and save an authenticated project brief', async ({ pa
 
   await page.getByRole('button', { name: 'تشغيل الجولة ثلاثية الأبعاد' }).click();
   await expect(page.locator('#office-canvas canvas')).toBeVisible({ timeout: 15000 });
+  const movement = page.getByRole('button', { name: 'حركة الفريق' });
+  await expect(movement).toHaveAttribute('aria-pressed', 'true');
+  await movement.click();
+  await expect(movement).toHaveAttribute('aria-pressed', 'false');
   await page.getByRole('button', { name: 'تدوير المشهد' }).click();
   await departments.getByRole('button', { name: 'تحليل البيانات وذكاء الأعمال' }).click();
   await expect(page.getByText('أخصائي ذكاء الأعمال', { exact: true })).toBeVisible();
@@ -68,6 +72,7 @@ test('visit 3D departments and save an authenticated project brief', async ({ pa
   await expect(page.getByRole('heading', { name: 'ملخص التسليم المحفوظ' })).toBeVisible();
   await expect(page.getByText('مقارنة الفروع وتحديد أعلى الفئات مبيعًا.')).toBeVisible();
   await expect(page.getByLabel('ملف البيانات')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'سجل المشروع عند المدير العام' })).toBeVisible();
 });
 
 test('mobile uses the office directory when 3D is unavailable', async ({ page }, testInfo) => {
@@ -75,7 +80,7 @@ test('mobile uses the office directory when 3D is unavailable', async ({ page },
   await page.route('**/assets/three/three.module.js', route => route.abort());
   await page.goto('/office.html?lang=en');
   const departments = page.getByRole('group', { name: 'Select a department' });
-  await expect(departments.getByRole('button')).toHaveCount(6);
+  await expect(departments.getByRole('button')).toHaveCount(9);
   await page.getByRole('button', { name: 'Start the 3D tour' }).click();
   await expect(page.getByRole('status')).toContainText('3D is unavailable');
   await expect(page.locator('#office-poster')).toBeVisible();

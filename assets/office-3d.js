@@ -21,15 +21,17 @@ export function createOffice(container, rooms, onSelect, onUnavailable) {
   const hit = new THREE.Vector3();
   const roomWidth = 5;
   const roomDepth = 4.6;
-  const cameraPosition = { x: 0, z: 0, distance: 32, azimuth: .53 };
+  const cameraPosition = { x: 0, z: 0, distance: 39, azimuth: .50 };
   const target = { ...cameraPosition };
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let frame = 0;
   let dragging;
+  let animateTeam = !reduceMotion;
+  const people = [];
   const center = new THREE.Vector3();
   const portraits = new Map();
   const loader = new THREE.TextureLoader();
-  const atlases = ['office-team.webp', 'office-team-extra.webp'].map(name => {
+  const atlases = ['office-team.webp', 'office-team-extra.webp', 'center-team.webp'].map(name => {
     const atlas = loader.load(new URL('img/' + name, import.meta.url).href, draw);
     atlas.colorSpace = THREE.SRGBColorSpace;
     return atlas;
@@ -60,12 +62,37 @@ export function createOffice(container, rooms, onSelect, onUnavailable) {
     room.add(greenery);
   }
 
-  function person(room, x, z, color) {
-    const head = new THREE.Mesh(new THREE.SphereGeometry(.18, 12, 8), material('#a9765a'));
-    head.position.set(x, 1.14, z);
-    room.add(head);
-    box(room, [.32, .37, .25], [x, .85, z], color);
-    box(room, [.44, .12, .45], [x, .52, z], '#344039');
+  function person(room, x, z, color, roaming = false) {
+    const figure = new THREE.Group();
+    const head = new THREE.Mesh(new THREE.SphereGeometry(.16, 12, 8), material('#a9765a'));
+    head.position.set(0, 1.18, 0);
+    figure.add(head);
+    box(figure, [.29, .42, .2], [0, .87, 0], color);
+    const arms = [-1, 1].map(side => box(figure, [.09, .36, .10], [side * .19, .8, 0], color));
+    const legs = [-1, 1].map(side => box(figure, [.105, .47, .13], [side * .085, .37, 0], '#344039'));
+    figure.position.set(x, 0, z);
+    room.add(figure);
+    people.push({ figure, head, arms, legs, x, z, roaming, shift: people.length * 3.7 });
+  }
+
+  function movePeople(seconds) {
+    for (const person of people) {
+      const { figure, x, z, shift, arms, legs, head, roaming } = person;
+      const day = (seconds + shift) % 30;
+      const commuting = roaming && (day >= 7 && day < 14 || day >= 22 && day < 29);
+      const resting = roaming && day >= 14 && day < 22;
+      const progress = !roaming || day < 7 || day >= 29 ? 0 :
+        day < 14 ? (day - 7) / 7 : day < 22 ? 1 : (29 - day) / 7;
+      const swing = Math.sin((seconds + shift) * 10);
+      figure.position.set(x - progress * .55, commuting ? Math.abs(swing) * .036 : resting ? -.38 : -.10, z + progress * 1.45);
+      figure.rotation.y = commuting && day >= 22 ? Math.PI : resting ? -.55 : 0;
+      head.rotation.y = Math.sin((seconds + shift) * .9) * .24;
+      for (const [index, limb] of arms.entries()) {
+        limb.rotation.x = commuting ? swing * (index ? .32 : -.32) :
+          resting ? -.45 : -.35 + Math.sin((seconds + shift) * 5 + index) * .13;
+        legs[index].rotation.x = commuting ? swing * (index ? -.5 : .5) : resting ? -1.03 : -.24;
+      }
+    }
   }
 
   function desk(room, x, z, color) {
@@ -89,7 +116,7 @@ export function createOffice(container, rooms, onSelect, onUnavailable) {
 
   function roomAt(room, index) {
     const x = (index % 3 - 1) * 5.25;
-    const z = index < 3 ? -3.14 : 3.14;
+    const z = (Math.floor(index / 3) - 1) * 6.27;
     const group = new THREE.Group();
     group.position.set(x, 0, z);
     world.add(group);
@@ -104,7 +131,7 @@ export function createOffice(container, rooms, onSelect, onUnavailable) {
     for (let i = -1.65; i < 2; i += 1.12) {
       box(group, [.038, 1.03, .045], [2.44, .58, i], '#68786b');
     }
-    if (room.id === 'management') {
+    if (room.id === 'management' || room.id === 'studies' || room.id === 'marketing') {
       meeting(group);
     } else if (room.id === 'reception' || room.id === 'operations') {
       desk(group, .84, -.75, room.color);
@@ -118,12 +145,13 @@ export function createOffice(container, rooms, onSelect, onUnavailable) {
       box(group, [2.15, .39, .43], [0, .23, 1.35], '#a6957b');
     }
     plant(group, -1.92, -1.74);
+    person(group, 1.75, .14, room.color, true);
     const heads = room.roles.map((role, i) => {
-      const extra = role.portrait >= 12;
-      const index = extra ? role.portrait - 12 : role.portrait;
-      const columns = extra ? 3 : 4;
-      const rows = extra ? 2 : 3;
-      const tile = atlases[Number(extra)].clone();
+      const atlas = role.portrait >= 18 ? 2 : role.portrait >= 12 ? 1 : 0;
+      const index = role.portrait - [0, 12, 18][atlas];
+      const columns = atlas ? 3 : 4;
+      const rows = atlas === 1 ? 2 : 3;
+      const tile = atlases[atlas].clone();
       tile.repeat.set(1 / columns, 1 / rows);
       tile.offset.set(index % columns / columns, (rows - 1 - Math.floor(index / columns)) / rows);
       const portrait = new THREE.Sprite(new THREE.SpriteMaterial({ map: tile, toneMapped: false, depthTest: false }));
@@ -143,17 +171,21 @@ export function createOffice(container, rooms, onSelect, onUnavailable) {
   const sunlight = new THREE.DirectionalLight('#fff4d6', 3.1);
   sunlight.position.set(-8, 14, 6);
   sunlight.castShadow = true;
-  Object.assign(sunlight.shadow.camera, { left: -13, right: 13, top: 12, bottom: -12, far: 40 });
+  Object.assign(sunlight.shadow.camera, { left: -13, right: 13, top: 16, bottom: -16, far: 40 });
   sunlight.shadow.mapSize.set(1024, 1024);
   sunlight.shadow.bias = -.001;
   world.add(sunlight);
-  box(world, [16.5, .41, 11.65], [0, -.32, 0], '#343d34');
-  box(world, [16.1, .09, 1.62], [0, -.045, 0], '#ad9e83', false);
-  box(world, [16.15, .07, .08], [0, .008, 0], '#dcc69b', false);
+  box(world, [16.5, .41, 17.65], [0, -.32, 0], '#343d34');
+  for (const z of [-3.14, 3.14]) {
+    box(world, [16.1, .09, 1.62], [0, -.045, z], '#ad9e83', false);
+    box(world, [16.15, .07, .08], [0, .008, z], '#dcc69b', false);
+  }
   for (const [index, room] of rooms.entries()) roomAt(room, index);
 
-  function render() {
+  let renderedAt = 0;
+  function render(timestamp) {
     frame = 0;
+    if (container.hidden) return;
     let moving = false;
     for (const key of Object.keys(target)) {
       const difference = target[key] - cameraPosition[key];
@@ -163,8 +195,12 @@ export function createOffice(container, rooms, onSelect, onUnavailable) {
     const { x, z, distance, azimuth } = cameraPosition;
     camera.position.set(x + Math.sin(azimuth) * distance * .74, distance * .67, z + Math.cos(azimuth) * distance * .74);
     camera.lookAt(center.set(x, 0, z));
-    renderer.render(world, camera);
-    if (moving) draw();
+    if (moving || !animateTeam || timestamp - renderedAt >= 33) {
+      if (animateTeam) movePeople(timestamp / 1000);
+      renderer.render(world, camera);
+      renderedAt = timestamp;
+    }
+    if (moving || animateTeam) draw();
   }
 
   function draw() {
@@ -217,8 +253,14 @@ export function createOffice(container, rooms, onSelect, onUnavailable) {
   }
 
   return {
+    moving: () => animateTeam,
+    toggleMovement() {
+      animateTeam = !animateTeam;
+      draw();
+      return animateTeam;
+    },
     overview() {
-      Object.assign(target, { x: 0, z: 0, distance: 32, azimuth: .53 });
+      Object.assign(target, { x: 0, z: 0, distance: 39, azimuth: .50 });
       for (const room of livingRooms.values()) room.highlighted.emissive.set('#000000');
       showPortraits(null);
       draw();

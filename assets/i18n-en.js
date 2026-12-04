@@ -78,3 +78,18 @@ Object.assign(window.DA_EN, {
   "مراجعة إجمالي الإيرادات البالغ ٣٥٬٦٠٠ ر.س والقيمة المفقودة في عدد الطلبات.": "Review total revenue of SAR 35,600 and one missing order count.",
   "تنزيل التقرير بصيغة Excel أو CSV، أو حفظه PDF بالعربية.": "Download Excel or CSV, or save a PDF in Arabic."
 });
+
+Object.assign(window.DA_EN, {
+  "مركز تطوير المشاريع": "Project Development Center",
+  "استكشف مركز تطوير المشاريع": "Explore the Project Development Center",
+  "سلّم فكرة مشروعك وملفاتك للمدير العام، وتابع إعداد الدراسة وخطط الموقع والتسويق.": "Hand your idea and files to the general manager and track preparation of your study, website scope and marketing plan.",
+  "حركة الفريق": "Team movement",
+  "المشهد يعرض شخصيات افتراضية تتحرك وتعمل وتأخذ استراحة، وصورها مولّدة بالذكاء الاصطناعي.": "The scene shows virtual characters at work, moving around and taking breaks. Their portraits are AI-generated.",
+  "أودع هدفك ومرفقاتك في سجل المدير العام.": "Add your objective and attachments to the general manager register.",
+  "إعداد الدراسة": "Prepare the study",
+  "أضف النشاط والحي والتكاليف لإعداد مسودة مبنية على البيانات المتاحة.": "Add the activity, district and costs to prepare a draft from available data.",
+  "تابع انتقالات المشروع واحفظ مسودة الدراسة للمراجعة.": "Track the handoffs and save the draft study for review.",
+  "اختيار قسم تحليل البيانات وذكاء الأعمال من مركز تطوير المشاريع.": "Choose Analytics and BI in the Project Development Center.",
+  "تصوّر للمكتب الافتراضي من الأعلى": "Aerial visualization of the virtual office",
+  "تصوّر للمركز من الأعلى": "Aerial visualization of the center"
+});

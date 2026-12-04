@@ -44,4 +44,8 @@
 #office-hotspots button:is(:hover, [data-active]) { background: #dcf4a3; border-color: #203924; }
 #office-hotspots button:is(:hover, [data-active])::after { background: #203924; }
 #office-hotspots button:focus-visible { outline-color: white; }
-.office-portrait-extra { background-image: url('img/office-team-extra.webp'); background-size: 300% 200%; }
+.office-portrait[data-atlas="1"] { background-image: url('img/office-team-extra.webp'); background-size: 300% 200%; }
+
+.office-portrait[data-atlas="2"] { background-image: url("img/center-team.webp"); background-size: 300% 300%; }
+.office-toolbar .btn[aria-pressed="true"] { background: #d7eead; }
+#office-controls { flex-wrap: wrap; justify-content: center; }

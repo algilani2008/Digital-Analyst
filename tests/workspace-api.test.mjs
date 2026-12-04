@@ -159,3 +159,36 @@ test('migrates existing projects and keeps office briefs private to their accoun
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('tracks manager intake, protects attachments, and records actual automated deliverables', async t => {
+  const { request } = await serve(t);
+  const cookie = await signup(request, 'manager-workflow@example.test');
+  const other = await signup(request, 'outside-workflow@example.test');
+  const creation = await request('/api/projects', {
+    cookie, body: { name:'Riyadh cafe', department:'studies', brief:'Compare a shop and office', kind:'complete' }
+  });
+  assert.equal(creation.status, 201);
+  const project = await creation.json();
+  const path = '/api/projects/' + project.id + '/workflow';
+  const initial = await request(path, { cookie });
+  assert.deepEqual((await initial.json()).handoffs.map(({ department, action }) => [department,action]), [['management','received']]);
+  assert.equal((await request(path, { cookie: other })).status, 404);
+  const contents = Buffer.from('Item,Price\nCoffee,18\n');
+  const added = await request(path + '/files', { cookie, body: { name:'مبيعات.csv', contents:contents.toString('base64') } });
+  assert.equal(added.status, 201);
+  const file = await added.json();
+  const fetched = await request(path + '/files/' + file.id, { cookie });
+  assert.equal(fetched.status, 200);
+  assert.match(fetched.headers.get('content-disposition'), /^attachment/);
+  assert.deepEqual(Buffer.from(await fetched.arrayBuffer()), contents);
+  assert.equal((await request(path + '/files/' + file.id, { cookie:other })).status, 404);
+  const draft = await request(path + '/study', { cookie, body:{
+    activity:'rest', city:'الرياض', district:'العليا', rentType:'shop', area:60, dailyOrders:50,
+    price:40, variableRate:25, fixedCosts:15000
+  }});
+  assert.equal(draft.status, 200);
+  const latest = await (await request(path, { cookie })).json();
+  assert.equal(latest.report.financial.scenarios[1].operatingResult, 20000);
+  assert.deepEqual(latest.handoffs.map(event => event.action),
+    ['received','file_received','study_ready','website_plan','marketing_plan','review_checklist','awaiting_review']);
+});

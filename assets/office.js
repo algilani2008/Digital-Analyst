@@ -35,12 +35,12 @@ function select(id, move = true) {
     row.className = 'office-role';
     const portrait = document.createElement('div');
     portrait.className = 'office-portrait';
-    const extra = role.portrait >= 12;
-    const index = extra ? role.portrait - 12 : role.portrait;
-    const columns = extra ? 3 : 4;
-    portrait.classList.toggle('office-portrait-extra', extra);
+    const atlas = role.portrait >= 18 ? 2 : role.portrait >= 12 ? 1 : 0;
+    const index = role.portrait - [0, 12, 18][atlas];
+    const columns = atlas ? 3 : 4;
+    portrait.dataset.atlas = String(atlas);
     portrait.style.setProperty('--portrait-x', index % columns * 100 / (columns - 1) + '%');
-    portrait.style.setProperty('--portrait-y', Math.floor(index / columns) * (extra ? 100 : 50) + '%');
+    portrait.style.setProperty('--portrait-y', Math.floor(index / columns) * (atlas === 1 ? 100 : 50) + '%');
     portrait.setAttribute('aria-hidden', 'true');
     const copy = document.createElement('div');
     const name = document.createElement('strong');
@@ -65,7 +65,7 @@ function paint() {
     button.onclick = () => select(room.id);
     return button;
   }));
-  const positions = [[22, 61], [76, 30], [52, 63], [27, 30], [52, 32], [82, 61]];
+  const positions = [[21, 24], [50, 24], [79, 24], [21, 51], [50, 51], [79, 51], [21, 73], [50, 73], [79, 73]];
   $('office-hotspots').replaceChildren(...[...$('office-departments').children].map((button, index) => {
     const point = document.createElement('button');
     point.type = 'button';
@@ -118,6 +118,9 @@ $('start-3d').onclick = async () => {
     $('office-controls').hidden = false;
     $('office-overview').onclick = () => scene.overview();
     $('office-rotate').onclick = () => scene.rotate();
+    const movement = $('office-motion');
+    movement.setAttribute('aria-pressed', String(scene.moving()));
+    movement.onclick = () => movement.setAttribute('aria-pressed', String(scene.toggleMovement()));
     $('office-photo').onclick = () => {
       container.hidden = true;
       $('office-controls').hidden = true;
