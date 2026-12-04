@@ -80,23 +80,22 @@
         '<ul>'+p.q.map(function(q){return '<li>'+esc(q)+'</li>'}).join("")+'</ul>'+
         '<div class="chips">'+p.kpi.map(function(x){return '<span class="chip">'+esc(x)+'</span>'}).join("")+'</div>'+
         '<p class="src">البيانات المطلوبة: '+esc(p.data)+'</p>'+
-        (p.tool?'<a class="btn btn-ghost btn-sm" href="#tools" data-tool="'+p.tool+'" style="align-self:flex-start">جرّب أداة '+esc(p.title)+' مجاناً</a>':p.link?'<a class="btn btn-ghost btn-sm" href="'+p.link+'" style="align-self:flex-start">'+esc(p.linkText)+'</a>':'')+'</div>'});
+        (p.tool?'<a class="btn btn-ghost btn-sm" href="tools.html?tool='+encodeURIComponent(p.tool)+'" style="align-self:flex-start">جرّب أداة '+esc(p.title)+' مجاناً</a>':p.link?'<a class="btn btn-ghost btn-sm" href="'+p.link+'" style="align-self:flex-start">'+esc(p.linkText)+'</a>':'')+'</div>'});
     if(sector[2].length)h+='<div class="need"><h4>مؤشرات خاصة بـ'+esc(sector[1])+'</h4><div class="chips">'+sector[2].map(function(x){return '<span class="chip">'+esc(x)+'</span>'}).join("")+'</div></div>';
     if(data.length)h+='<div class="need"><h4>من وين نبدأ بالبيانات</h4><ul>'+data.map(function(d){return '<li>'+esc(find(DATA,d)[2])+'</li>'}).join("")+'</ul></div>';
     pkg=pains[0]==="newproj"?"دراسة جدوى تفصيلية":data.indexOf("paper")>=0&&data.length===1?"تحليل وتصميم نظام":freq[3];
     summary="خطتي من أداة «وش أحتاج؟»:\nالنشاط: "+sector[1]+"\nأبي أفهم: "+pains.map(function(k){return PAINS[k].title}).join("، ")+
       "\nبياناتي: "+(data.length?data.map(function(d){return find(DATA,d)[1]}).join("، "):"ما حددت")+"\nكل كم: "+freq[1];
-    h+='<div class="cta" style="margin-top:4px"><button type="button" class="btn btn-primary" id="plan-send">أرسل الخطة مع طلبك</button><a class="btn btn-ghost" href="#contact" data-pkg="الباقة المجانية: استشارة أولى">أبي استشارة مجانية أول</a></div>';
+    h+='<div class="cta" style="margin-top:4px"><button type="button" class="btn btn-primary" id="plan-send">أرسل الخطة مع طلبك</button><a class="btn btn-ghost" href="support.html#contact" data-pkg="الباقة المجانية: استشارة أولى">أبي استشارة مجانية أول</a></div>';
     $("plan").innerHTML=h;
   }
   $("finder").addEventListener("change",function(){touched=true;render()});
   $("plan").addEventListener("click",function(e){
     var b=e.target.closest("#plan-send");if(!b||!summary)return;
-    var t=$("f-type"),m=$("f-msg");if(t)t.value=pkg;
-    if(m){m.value=(summary+(m.value.trim()?"\n\n"+m.value.trim():"")).slice(0,2000)}
-    var c=$("contact");if(c)c.scrollIntoView({behavior:"smooth",block:"start"});
-    setTimeout(function(){var n=$("f-name");if(n)n.focus({preventScroll:true})},500)});
-  /* tool links inside the plan switch the tools tab (the main script binds only links present at load) */
-  $("plan").addEventListener("click",function(e){var a=e.target.closest("[data-tool]");if(a){var tb=document.querySelector('[data-t="'+a.dataset.tool+'"]');if(tb)tb.click()}});
+    var target=new URL("support.html#contact",location.href);
+    target.searchParams.set("pkg",pkg);
+    target.searchParams.set("msg",summary);
+    location.href=target;
+  });
   render();
 })();

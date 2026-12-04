@@ -12,6 +12,10 @@
     email: ['البريد الإلكتروني', 'Email'], password: ['كلمة المرور', 'Password'],
     passwordHelp: ['استخدم 12 حرفًا على الأقل.', 'Use at least 12 characters.'], projects: ['المشاريع', 'Projects'],
     projectName: ['اسم المشروع', 'Project name'], create: ['إنشاء مشروع', 'Create project'],
+    department: ['القسم', 'Department'], brief: ['هدف المشروع', 'Project objective'],
+    saveBrief: ['احفظ ملخص المشروع', 'Save project brief'],
+    recordedBrief: ['ملخص التسليم المحفوظ', 'Saved project brief'],
+    briefSaved: ['حُفظ ملخص المشروع في حسابك.', 'The project brief was saved to your account.'],
     noProject: ['أنشئ مشروعًا لتحليل ملفاتك', 'Create a project to analyze your files'],
     file: ['ملف البيانات', 'Dataset'],
     fileHelp: ['CSV أو Excel أو JSON، حتى 2,000 صف و40 عمودًا. يبدأ الملف بعناوين فريدة وتُقرأ أول ورقة في Excel. تُحفَظ ملخصات الأعمدة في حسابك.',
@@ -46,7 +50,11 @@
   try { lang ||= localStorage.getItem('da_lang'); } catch {}
   lang = lang === 'en' ? 'en' : 'ar';
   const t = key => (label[key] || label.server_error)[lang === 'en' ? 1 : 0];
-  let signup = new URLSearchParams(location.search).get('mode') === 'signup';
+  const parameters = new URLSearchParams(location.search);
+  const fromOffice = parameters.get('from') === 'office';
+  const officeTeams = new URL('office-team.json', document.currentScript.src);
+  let departments = [];
+  let signup = parameters.get('mode') === 'signup';
   let current;
   let project;
   let selection = 0;
@@ -109,6 +117,21 @@
     $('password').autocomplete = signup ? 'new-password' : 'current-password';
     $('password').minLength = signup ? 12 : 1;
     $('password-help').hidden = !signup;
+  }
+
+  function setupIntake(active) {
+    const enabled = active && departments.length > 0;
+    $('intake-fields').hidden = !enabled;
+    $('intake-department').disabled = !enabled;
+    $('intake-brief').disabled = !enabled;
+    $('project-submit').textContent = t(enabled ? 'saveBrief' : 'create');
+    if (!enabled) return;
+    $('intake-department').replaceChildren(...departments.map(room => {
+      const option = node('option', room.name[lang === 'en' ? 1 : 0]);
+      option.value = room.id;
+      option.selected = room.id === parameters.get('department');
+      return option;
+    }));
   }
 
   function node(tag, value) {
@@ -192,6 +215,10 @@
     const id = ++selection;
     for (const button of $('projects').children) button.setAttribute('aria-pressed', String(button.dataset.id === item.id));
     $('project-title').textContent = item.name;
+    const room = departments.find(room => room.id === item.department);
+    $('brief-summary').hidden = !item.brief;
+    $('brief-department').textContent = room ? room.name[lang === 'en' ? 1 : 0] : '';
+    $('brief-content').textContent = item.brief || '';
     $('analysis-form').hidden = false;
     $('analysis-form').reset();
     $('results').replaceChildren(node('p', t('pending')));
@@ -228,6 +255,7 @@
     if (active) await openProject(active);
     else {
       $('project-title').textContent = t('noProject');
+      $('brief-summary').hidden = true;
       $('analysis-form').hidden = true;
     }
   }
@@ -276,8 +304,15 @@
   onSubmit('project-form', async form => {
     const saved = await request('projects', Object.fromEntries(new FormData(form)));
     form.reset();
-    status();
     await refresh(saved.id);
+    if (saved.brief) {
+      status('briefSaved');
+      const url = new URL(location.href);
+      url.searchParams.delete('from');
+      url.searchParams.delete('department');
+      history.replaceState(null, '', url);
+      setupIntake(false);
+    } else status();
   });
   onSubmit('analysis-form', async form => {
     const item = project;
@@ -312,6 +347,11 @@
   (async () => {
     try {
       await request('health');
+      try {
+        const response = await fetch(officeTeams);
+        if (response.ok) departments = await response.json();
+      } catch {}
+      setupIntake(fromOffice);
       status();
       await refresh();
     } catch (error) {

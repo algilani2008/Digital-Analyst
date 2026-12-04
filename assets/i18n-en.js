@@ -8,3 +8,59 @@ Object.assign(window.DA_EN, {
   "ابدأ التحليل": "Start analyzing",
   "جرّب الأدوات المجانية": "Try the free tools"
 });
+
+Object.assign(window.DA_EN, {
+  "المكتب الافتراضي": "Virtual office",
+  "الدعم": "Support",
+  "استكشف المكتب الافتراضي": "Explore the virtual office",
+  "اختر كيف تبدأ": "Choose where to start",
+  "حلّل المبيعات أو احسب التكلفة مباشرة.": "Analyze sales or calculate costs right away.",
+  "اكتشف ما يحتاجه مشروعك": "Find out what your project needs",
+  "أجب عن أسئلة قصيرة لتحصل على خطة تحليل مقترحة.": "Answer a few questions to get a suggested analysis plan.",
+  "استعرض الباقات": "View packages",
+  "ابدأ بالتجربة أو احجز استشارة لمشروعك.": "Try the tools or book a consultation for your project.",
+  "حلول تحليل البيانات، وتصميم الأنظمة والمواقع، ودراسات الجدوى.": "Data analytics, systems and website design, and feasibility studies.",
+  "الباقات والأسعار": "Packages and pricing",
+  "خيارات التجربة والاستشارة والمشاريع المخصصة.": "Trial, consultation, and custom project options.",
+  "الدعم والتواصل": "Support and contact",
+  "اطلب استشارة أو تصفّح الأسئلة الشائعة وسياسة الخصوصية.": "Request a consultation, browse the FAQs, or read the privacy policy.",
+  "الأسئلة الشائعة": "FAQs"
+});
+
+Object.assign(window.DA_EN, {
+  "تجوّل بين الأقسام، تعرّف على اختصاصات الفريق، وسجّل نطاق مشروعك.": "Tour the departments, explore team roles, and record your project brief.",
+  "سلّم مشروعك": "Hand over your project",
+  "جولة في المكتب": "Office tour",
+  "تصوّر للمكتب الافتراضي من الأعلى": "Aerial visualization of the virtual office",
+  "تشغيل الجولة ثلاثية الأبعاد": "Start the 3D tour",
+  "التحكم بالكاميرا": "Camera controls",
+  "نظرة عامة": "Overview",
+  "تدوير المشهد": "Rotate view",
+  "اختر قسمًا من القائمة أو شغّل الجولة ثلاثية الأبعاد.": "Choose a department or start the 3D tour.",
+  "اضغط على أحد الأقسام في المشهد أو اختره من القائمة.": "Click a room in the scene or choose a department from the list.",
+  "العرض ثلاثي الأبعاد غير متاح على هذا الجهاز. يمكنك متابعة الجولة من قائمة الأقسام.": "3D is unavailable on this device. Continue the tour using the department list.",
+  "الأقسام": "Departments",
+  "اختيار القسم": "Select a department",
+  "ابدأ من هذا القسم": "Start with this department",
+  "رحلة مشروعك": "Your project journey",
+  "تسجيل الطلب": "Record your brief",
+  "احفظ هدف المشروع والقسم المناسب في حسابك.": "Save the project goal and department to your account.",
+  "رفع البيانات": "Upload data",
+  "حلّل ملفاتك من مساحة المشروع.": "Analyze files in your project workspace.",
+  "مراجعة النتائج": "Review results",
+  "راجع الملخصات ونزّل تقريرك.": "Review the summaries and download your report.",
+  "الشخصيات الافتراضية تمثّل أدوار الفريق، وصورها مولّدة بالذكاء الاصطناعي.": "Virtual characters represent team roles. Their portraits are AI-generated.",
+  "صورة المكتب": "Office image",
+  "تعذّر تحميل الأقسام. أعد تحميل الصفحة للمحاولة مجددًا.": "Could not load the departments. Reload to try again.",
+  "تهيئة المشهد الثلاثي الأبعاد…": "Preparing the 3D scene…"
+});
+
+Object.assign(window.DA_EN, {
+  "بيانات مساحة التحليل": "Analytics workspace data",
+  "يحفظ الخادم ملخصات التحليل وبيانات حسابك وأهداف المشاريع التي تسجلها من المكتب الافتراضي. تُرسل قيم الجدول للخادم لحساب الملخص، ولا يُحفَظ الملف الأصلي.": "The server saves analysis summaries, your account details, and project objectives recorded in the virtual office. It processes the table values to create a summary without retaining the original file."
+});
+
+Object.assign(window.DA_EN, {
+  "جهّز طلبك للتواصل": "Prepare your request",
+  "جهّز الطلب": "Prepare request"
+});

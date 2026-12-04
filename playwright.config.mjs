@@ -8,7 +8,10 @@ export default defineConfig({
   workers: 1,
   use: {
     baseURL,
-    launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined },
+    launchOptions: {
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+    },
     screenshot: 'only-on-failure',
     trace: 'retain-on-failure'
   },

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
@@ -118,4 +118,44 @@ test('sets a secure cookie for HTTPS and throttles repeated signup attempts', as
     assert.equal((await request('/api/signup', { body: { email: 'limited@example.test', password: passphrase } })).status, 409);
   }
   assert.equal((await request('/api/signup', { body: { email: 'limited@example.test', password: passphrase } })).status, 429);
+});
+
+test('migrates existing projects and keeps office briefs private to their account', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'digital-world-v1-'));
+  const database = join(directory, 'legacy.sqlite');
+  const legacy = new DatabaseSync(database);
+  const created = Date.now();
+  const session = '1'.repeat(64);
+  const { createHash } = await import('node:crypto');
+  try {
+    legacy.exec(await readFile(new URL('../server/migrations/001.sql', import.meta.url), 'utf8'));
+    legacy.prepare('INSERT INTO accounts VALUES (?, ?, ?, ?)').run('legacy-owner', 'legacy@example.test', 'legacy-test-password', created);
+    legacy.prepare('INSERT INTO projects VALUES (?, ?, ?, ?)').run('old-project', 'legacy-owner', 'Older project', created);
+    legacy.prepare('INSERT INTO sessions VALUES (?, ?, ?)').run(
+      createHash('sha256').update(session).digest('hex'), 'legacy-owner', created + 60000
+    );
+  } finally {
+    legacy.close();
+  }
+  const { server, request } = await serve(t, { database });
+  const cookie = 'dw_session=' + session;
+  try {
+    const before = await request('/api/workspace', { cookie });
+    assert.deepEqual((await before.json()).projects, [
+      { id: 'old-project', name: 'Older project', department: null, brief: null }
+    ]);
+    const invalid = await request('/api/projects', { cookie, body: { name: 'Example', brief: 'Some goal', department: 'unknown' } });
+    assert.equal(invalid.status, 400);
+    const body = { name: 'Project from the office', department: 'analytics', brief: 'Compare store sales.' };
+    const response = await request('/api/projects', { body, cookie });
+    assert.equal(response.status, 201);
+    const mine = await request('/api/workspace', { cookie });
+    assert.ok((await mine.json()).projects.some(project => project.brief === body.brief));
+    const other = await signup(request, 'other-office@example.test');
+    const theirs = await request('/api/workspace', { cookie: other });
+    assert.deepEqual((await theirs.json()).projects, []);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  }
 });

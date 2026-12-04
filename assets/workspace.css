@@ -71,3 +71,11 @@
   .printing-report .workspace-report summary::-webkit-details-marker { display: none; }
   .printing-report .workspace-report-bar { padding-inline: 0; }
 }
+.workspace-intake { width: 100%; display: grid; gap: 10px; }
+.workspace-intake :is(select, textarea) {
+  width: 100%; background: var(--bg); color: var(--fg); border: 1px solid var(--line);
+  border-radius: 8px; min-height: 44px; padding: 8px; font: inherit;
+}
+.workspace-summary { padding: 12px; margin-bottom: 16px; background: var(--accent-soft); border-radius: 10px; }
+#brief-content { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media print { .printing-report .workspace-summary { display: none; } }

@@ -9,7 +9,11 @@ import { promisify } from 'node:util';
 import { limits, reportCsv, reportRows, summarize } from './analytics.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const migration = readFileSync(new URL('./migrations/001.sql', import.meta.url), 'utf8');
+const migrations = ['001.sql', '002.sql'].map(file => readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8'));
+const departments = new Set(JSON.parse(readFileSync(new URL('../assets/office-team.json', import.meta.url), 'utf8')).map(room => room.id));
+const threeAssets = new Map(['three.module.js', 'three.core.js'].map(file => [
+  'assets/three/' + file, 'node_modules/three/build/' + file
+]));
 const hashPassword = promisify(scrypt);
 const digest = text => createHash('sha256').update(text).digest('hex');
 const lifetime = 8 * 60 * 60 * 1000;
@@ -18,7 +22,7 @@ const idPattern = '[a-f0-9-]{36}';
 const projectPath = new RegExp('^/api/projects/(' + idPattern + ')/analyses$');
 const exportPath = new RegExp('^/api/analyses/(' + idPattern + ')/(csv|xlsx)$');
 const publicPages = new Set(['index.html', '404.html', 'tools.html', 'systems.html', 'feasibility.html',
-  'login.html', 'portal/index.html', 'portal/portal.js', 'admin/index.html', 'admin/admin.js',
+  'services.html', 'pricing.html', 'support.html', 'office.html', 'login.html', 'portal/index.html', 'portal/portal.js', 'admin/index.html', 'admin/admin.js',
   'workspace/index.html', 'robots.txt', 'sitemap.xml']);
 const mime = new Map(Object.entries({
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -106,7 +110,7 @@ function staticFile(req, res, url) {
   if (!path || path.endsWith('/')) path += 'index.html';
   if (!publicPages.has(path) && !/^(assets\/|data\/).+\.(?:css|js|json|svg|jpg|webp|png)$/i.test(path)) return false;
   if (path.split('/').some(part => part.startsWith('.'))) return false;
-  const full = resolve(root, path);
+  const full = resolve(root, threeAssets.get(path) || path);
   if (!full.startsWith(resolve(root) + sep)) return false;
   let file;
   try { file = statSync(full); } catch { return false; }
@@ -125,8 +129,8 @@ export function createApp({ database = ':memory:', publicOrigin = '' } = {}) {
   db.exec('BEGIN IMMEDIATE');
   try {
     const version = db.prepare('PRAGMA user_version').get().user_version;
-    if (version === 0) db.exec(migration);
-    else if (version !== 1) throw new Error('Unsupported database schema version');
+    if (version > migrations.length) throw new Error('Unsupported database schema version');
+    for (const migration of migrations.slice(version)) db.exec(migration);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
@@ -207,18 +211,25 @@ export function createApp({ database = ':memory:', publicOrigin = '' } = {}) {
     }
     if (path === '/api/workspace' && method === 'GET') {
       const { email } = db.prepare('SELECT email FROM accounts WHERE id = ?').get(owner);
-      const projects = db.prepare('SELECT id, name FROM projects WHERE account_id = ? ORDER BY created DESC, rowid DESC').all(owner);
+      const projects = db.prepare('SELECT id, name, department, brief FROM projects WHERE account_id = ? ORDER BY created DESC, rowid DESC').all(owner);
       return json(res, 200, { email, limits, projects });
     }
     if (path === '/api/projects' && method === 'POST') {
-      const name = textField((await readBody(req)).name, 100);
+      const input = await readBody(req);
+      const name = textField(input.name, 100);
+      const department = input.department ?? null;
+      const brief = input.brief == null ? null : textField(input.brief, 1200);
+      if ((department !== null || brief !== null) && (!departments.has(department) || !brief)) {
+        throw new RequestError(400, 'invalid_fields');
+      }
       const id = randomUUID();
       const now = Date.now();
-      const created = db.prepare(`INSERT INTO projects SELECT ?, ?, ?, ?
-        WHERE (SELECT count(*) FROM projects WHERE account_id = ?) < ?`).run(id, owner, name, now, owner, limits.projects);
+      const created = db.prepare(`INSERT INTO projects (id, account_id, name, created, department, brief)
+        SELECT ?, ?, ?, ?, ?, ? WHERE (SELECT count(*) FROM projects WHERE account_id = ?) < ?`)
+        .run(id, owner, name, now, department, brief, owner, limits.projects);
       if (!created.changes) throw new RequestError(409, 'quota_exceeded');
-      audit.run(owner, 'project.created', now);
-      return json(res, 201, { id, name });
+      audit.run(owner, department ? 'project.brief_recorded' : 'project.created', now);
+      return json(res, 201, { id, name, department, brief });
     }
     const project = path.match(projectPath)?.[1];
     if (project && (method === 'GET' || method === 'POST')) {

@@ -161,7 +161,7 @@
   var exportData={};
   function resActions(tool,pitch,pkg){
     return '<div class="res-actions"><button type="button" class="btn btn-ghost btn-sm" data-xl="'+tool+'">احفظ النتائج Excel</button><span class="status" id="xl-'+tool+'" aria-live="polite"></span></div>'+
-      '<div class="upsell"><p>'+esc(pitch)+'</p><a class="btn btn-primary btn-sm" href="#contact" data-pkg="'+esc(pkg)+'">اطلب عرض سعر</a></div>'}
+      '<div class="upsell"><p>'+esc(pitch)+'</p><a class="btn btn-primary btn-sm" href="support.html?pkg='+encodeURIComponent(pkg)+'#contact">اطلب عرض سعر</a></div>'}
   window.__daSaveXlsx=function(a,b,c,d){return saveXlsx(a,b,c,d)};
   async function saveXlsx(sheets,name,statusEl,errFn){
     var wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};
