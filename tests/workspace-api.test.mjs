@@ -17,7 +17,8 @@ async function serve(t, options) {
   const base = 'http://127.0.0.1:' + server.address().port;
   return {
     server,
-    request: (path, { body, cookie, headers } = {}) => fetch(base + path, {
+    request: (path, { body, cookie, headers, redirect } = {}) => fetch(base + path, {
+      redirect,
       method: body === undefined ? 'GET' : 'POST',
       headers: { ...(cookie ? { Cookie: cookie } : {}), ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body)
@@ -118,6 +119,27 @@ test('sets a secure cookie for HTTPS and throttles repeated signup attempts', as
     assert.equal((await request('/api/signup', { body: { email: 'limited@example.test', password: passphrase } })).status, 409);
   }
   assert.equal((await request('/api/signup', { body: { email: 'limited@example.test', password: passphrase } })).status, 429);
+});
+
+test('production requires HTTPS and routes legacy demo pages to the real workspace', async t => {
+  const billingConfig = { NODE_ENV:'production', BILLING_SANDBOX:'on' };
+  assert.throws(() => createApp({billingConfig}), /requires an HTTPS APP_ORIGIN/);
+  assert.throws(() => createApp({billingConfig,publicOrigin:'http://preview.example'}), /requires an HTTPS APP_ORIGIN/);
+  const {request} = await serve(t,{billingConfig,publicOrigin:'https://preview.example'});
+  for (const path of ['/login.html','/admin/','/portal/']) {
+    const response = await request(path,{redirect:'manual'});
+    assert.equal(response.status,302);
+    assert.equal(response.headers.get('location'),'/workspace/');
+    assert.equal(response.headers.get('strict-transport-security'),'max-age=31536000');
+  }
+  assert.equal((await request('/admin/admin.js')).status,404);
+  assert.equal((await request('/workspace/')).status,200);
+  const response = await request('/api/signup',{body:{email:'production@example.test',password:passphrase}});
+  assert.equal(response.status,201);
+  const session = response.headers.get('set-cookie');
+  assert.match(session,/^__Host-dw_session=.*; Secure$/);
+  const status = await (await request('/api/billing',{cookie:session.split(';')[0]})).json();
+  assert.equal(status.sandbox,false);
 });
 
 test('migrates existing projects and keeps office briefs private to their account', async t => {

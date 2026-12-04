@@ -27,6 +27,7 @@ const exportPath = new RegExp('^/api/analyses/(' + idPattern + ')/(csv|xlsx)$');
 const publicPages = new Set(['index.html', '404.html', 'tools.html', 'systems.html', 'feasibility.html',
   'services.html', 'pricing.html', 'support.html', 'office.html', 'login.html', 'portal/index.html', 'portal/portal.js', 'admin/index.html', 'admin/admin.js',
   'workspace/index.html', 'workspace/billing.html', 'robots.txt', 'sitemap.xml']);
+const demoPages = new Set(['login.html', 'portal/index.html', 'portal/portal.js', 'admin/index.html', 'admin/admin.js']);
 const videoPaths = new Set(['assets/media/digital-world.mp4', 'assets/media/digital-world.webm']);
 const captionsPath = 'assets/media/digital-world.en.vtt';
 const mime = new Map(Object.entries({
@@ -120,12 +121,18 @@ function videoRange(header, size) {
   return start < size && end >= start ? { start, end } : null;
 }
 
-function staticFile(req, res, url) {
+function staticFile(req, res, url, production) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;
   let path;
   try { path = decodeURIComponent(url.pathname).replace(/^\//, ''); }
   catch { return false; }
   if (!path || path.endsWith('/')) path += 'index.html';
+  if (production && demoPages.has(path)) {
+    if (!path.endsWith('.html')) return false;
+    res.writeHead(302, { Location:'/workspace/', 'Cache-Control':'no-store' });
+    res.end();
+    return true;
+  }
   if (!videoPaths.has(path) && path !== captionsPath && !publicPages.has(path) && !/^(assets\/|data\/).+\.(?:css|js|json|svg|jpg|webp|png)$/i.test(path)) return false;
   if (path.split('/').some(part => part.startsWith('.'))) return false;
   const full = resolve(root, threeAssets.get(path) || path);
@@ -160,6 +167,9 @@ function staticFile(req, res, url) {
 
 export function createApp({ database = ':memory:', publicOrigin = '', billingConfig = process.env, marketConfig } = {}) {
   if (publicOrigin && new URL(publicOrigin).origin !== publicOrigin) throw new Error('Invalid APP_ORIGIN');
+  const production = billingConfig.NODE_ENV === 'production';
+  const secure = publicOrigin.startsWith('https://');
+  if (production && !secure) throw new Error('Production requires an HTTPS APP_ORIGIN');
   if (database !== ':memory:') mkdirSync(dirname(resolve(database)), { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(database);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
@@ -177,7 +187,6 @@ export function createApp({ database = ':memory:', publicOrigin = '', billingCon
   const market = createMarketData(db, marketConfig);
   const workflow = projectWorkflow(db, { json, readBody, RequestError, market });
   const billing = billingService(db, { json, readBody, RequestError }, billingConfig);
-  const secure = publicOrigin.startsWith('https://');
   const sessionPattern = secure ? /(?:^|;\s*)__Host-dw_session=([a-f0-9]{64})(?:;|$)/ : /(?:^|;\s*)dw_session=([a-f0-9]{64})(?:;|$)/;
   const tokenOf = req => req.headers.cookie?.match(sessionPattern)?.[1];
   const session = db.prepare('SELECT account_id FROM sessions WHERE hash = ? AND expires > ?');
@@ -334,13 +343,14 @@ export function createApp({ database = ':memory:', publicOrigin = '', billingCon
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'same-origin');
+    if (production) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
     try {
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname.startsWith('/api/')) {
         res.setHeader('Cache-Control', 'no-store');
         return await api(req, res, url);
       }
-      if (!staticFile(req, res, url)) json(res, 404, { error: 'not_found' });
+      if (!staticFile(req, res, url, production)) json(res, 404, { error: 'not_found' });
     } catch (error) {
       if (error instanceof RequestError) return json(res, error.status, { error: error.message });
       console.error(error.name, error.code || 'internal_error');
