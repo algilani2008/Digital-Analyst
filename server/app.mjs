@@ -11,7 +11,7 @@ import { billingService } from './billing.mjs';
 import { projectWorkflow, workflowKind } from './project-workflow.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const migrations = ['001.sql', '002.sql', '003.sql', '004.sql'].map(file => readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8'));
+const migrations = ['001.sql', '002.sql', '003.sql', '004.sql', '005.sql'].map(file => readFileSync(new URL('./migrations/' + file, import.meta.url), 'utf8'));
 const departments = new Set(JSON.parse(readFileSync(new URL('../assets/office-team.json', import.meta.url), 'utf8')).map(room => room.id));
 const threeAssets = new Map(['three.module.js', 'three.core.js'].map(file => [
   'assets/three/' + file, 'node_modules/three/build/' + file

@@ -37,5 +37,20 @@ test('a visitor hands documents to the manager and sees a sourced draft and rout
   await page.reload();
   await expect(panel.getByText('أُعيدت المسودة للمدير العام للمراجعة', {exact:true})).toBeVisible();
   await expect(panel.getByRole('link', { name:'products.csv' })).toBeVisible();
+  await panel.getByLabel('مرفق المشروع').setInputFiles({ name:'extended.csv', mimeType:'text/csv',
+    buffer:Buffer.from('product,price\n' + 'Coffee,18\n'.repeat(501)) });
+  await panel.getByRole('button', { name:'أودع ملفًا لدى المدير العام' }).click();
+  await expect(panel.getByRole('link', {name:'extended.csv'})).toBeVisible();
+  await panel.getByRole('link', {name:'اعرض تكلفة تحليل الملفات'}).click();
+  await page.getByRole('button', {name:'اعرض التكلفة'}).click();
+  await expect(page.locator('#service-result')).toContainText('وحدة واحدة من رصيد الباقة');
+  await page.getByRole('button', {name:'ابدأ التحليل بوحدة واحدة'}).click();
+  await expect(page.getByRole('link', {name:'نزّل تقرير CSV'})).toBeVisible();
+  await page.getByLabel('المرفق', {exact:true}).selectOption({label:'extended.csv'});
+  await page.getByRole('button', {name:'اعرض التكلفة'}).click();
+  await expect(page.locator('#service-result')).toContainText(/٥٩|59/);
+  await page.getByRole('button', {name:'أنشئ طلب دفع تجريبي'}).click();
+  await page.getByRole('button', {name:'حاكِ دفعًا ناجحًا'}).click();
+  await expect(page.getByRole('link', {name:'نزّل تقرير CSV'})).toBeVisible();
   await page.screenshot({ path:testInfo.outputPath('project-center-study.png'), fullPage:true });
 });

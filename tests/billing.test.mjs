@@ -36,15 +36,15 @@ async function order(request, cookie, sku, cycle, requestId = randomUUID()) {
 const simulate = (request, cookie, id, state) => request('billing/orders/' + id + '/simulate', { cookie, body:{state} });
 const getBilling = async (request, cookie) => (await request('billing',{cookie})).json();
 
-test('sandbox uses catalog prices, handles callback replay, protects ownership and records renewal and cancellation', async t => {
+test('sandbox uses catalog prices, handles callback replay, protects ownership and records cancellation', async t => {
   const request = await serve(t);
   const cookie = await signup(request, 'billing-owner@example.test');
   const outsider = await signup(request, 'billing-other@example.test');
   assert.equal((await getBilling(request,cookie)).wallet.included,10);
   const idempotency = randomUUID();
-  const first = await order(request,cookie,'starter','monthly',idempotency);
-  assert.equal(first.halalas,7900);
-  assert.equal((await order(request,cookie,'starter','monthly',idempotency)).id,first.id);
+  const first = await order(request,cookie,'center','monthly',idempotency);
+  assert.equal(first.halalas,14900);
+  assert.equal((await order(request,cookie,'center','monthly',idempotency)).id,first.id);
   assert.equal((await simulate(request,outsider,first.id,'paid')).status,404);
   const event={orderId:first.id,state:'paid'};
   const forged = await request('billing/webhook',{body:event,extra:{'x-sandbox-signature':'f'.repeat(64)}});
@@ -55,18 +55,11 @@ test('sandbox uses catalog prices, handles callback replay, protects ownership a
   assert.equal((await webhook()).status,200);
   const firstWallet=(await getBilling(request,cookie)).wallet;
   assert.equal(firstWallet.included,100);
-  const failed = await order(request,cookie,'topup-100','topup');
-  assert.equal((await simulate(request,cookie,failed.id,'failed')).status,200);
-  assert.equal((await getBilling(request,cookie)).wallet.topup,0);
-  const topup = await order(request,cookie,'topup-100','topup');
-  assert.equal((await simulate(request,cookie,topup.id,'paid')).status,200);
-  assert.equal((await simulate(request,cookie,topup.id,'paid')).status,200);
-  assert.equal((await getBilling(request,cookie)).wallet.topup,100);
-  const renewal = await order(request,cookie,'starter','monthly');
-  assert.equal((await simulate(request,cookie,renewal.id,'paid')).status,200);
-  const renewed=(await getBilling(request,cookie)).wallet;
-  assert.equal(renewed.expires,nextTerm(firstWallet.expires,'monthly'));
-  assert.equal(renewed.included,200);
+  for (const [sku, cycle] of [['topup-100','topup'], ['growth','monthly'], ['starter','annual'], ['starter','monthly'], ['center','monthly']]) {
+    const response = await request('billing/orders', { cookie, body:{ sku, cycle, requestId:randomUUID() } });
+    assert.equal(response.status,409);
+  }
+  assert.equal(firstWallet.included,100);
   assert.equal((await request('billing/cancel',{cookie,body:{}})).status,200);
   assert.equal((await getBilling(request,cookie)).wallet.canceled,1);
   assert.equal((await getBilling(request,outsider)).wallet.topup,0);
@@ -93,14 +86,67 @@ test('mock assistant requires project ownership, meters repeat requests once and
   assert.equal((await exceeded.json()).error,'credits_exhausted');
 });
 
-test('calendar terms and annual sandbox purchase grant the catalog credits', async t => {
+test('calendar terms cap renewal at the last day of the month', () => {
   assert.equal(new Date(nextTerm(Date.UTC(2026,0,31),'monthly')).toISOString(),'2026-02-28T00:00:00.000Z');
+});
+
+test('prices owned attachments before charging and fulfills each service once', async t => {
   const request = await serve(t);
-  const cookie = await signup(request,'annual@example.test');
-  const annual=await order(request,cookie,'growth','annual');
-  assert.equal(annual.halalas,179000);
-  assert.equal((await simulate(request,cookie,annual.id,'paid')).status,200);
-  assert.equal((await getBilling(request,cookie)).wallet.included,4800);
+  const cookie = await signup(request,'file-owner@example.test');
+  const outsider = await signup(request,'file-other@example.test');
+  const project = await (await request('projects',{cookie,body:{name:'File pricing',department:'management',brief:'Review file pricing.'}})).json();
+  const upload = async (name, data) => {
+    const response = await request('projects/' + project.id + '/workflow/files', {cookie,
+      body:{name,contents:Buffer.from(data).toString('base64')}});
+    assert.equal(response.status,201);
+    return (await response.json()).id;
+  };
+  const standard = await upload('sales.csv', 'product,price\r\n"Coffee, hot",18\r\n');
+  const extended = await upload('retail.json', JSON.stringify([['Price'],...Array.from({length:501}, () => [18])]));
+  const invalid = await upload('truncated.csv', 'product,price\n"unclosed,18');
+  const oversized = await upload('large.csv', 'price\n' + '1\n'.repeat(135000));
+  const serviceRequest = (endpoint, fileId, fields, session = cookie) => request('billing/services/' + endpoint,
+    {cookie:session,body:{projectId:project.id,fileId,...fields}});
+  const preview = async fileId => (await serviceRequest('preview',fileId)).json();
+  const confirm = async (fileId, service) => {
+    const response = await serviceRequest('confirm',fileId,{service,requestId:randomUUID(),expectedHalalas:5900,halalas:1});
+    assert.equal(response.status,200);
+    return response.json();
+  };
+
+  assert.equal((await serviceRequest('preview',standard,{},outsider)).status,404);
+  assert.equal((await serviceRequest('preview',randomUUID())).status,404);
+  assert.equal((await serviceRequest('confirm',extended,{service:'included'})).status,409);
+  assert.equal((await preview(standard)).credits,1);
+  assert.equal((await getBilling(request,cookie)).wallet.included,10);
+  const included = await confirm(standard,'included');
+  assert.equal((await confirm(standard,'included')).analysisId,included.analysisId);
+  assert.equal((await getBilling(request,cookie)).wallet.included,9);
+  assert.equal((await preview(extended)).halalas,5900);
+  const changed = await serviceRequest('confirm',extended,{service:'extended',requestId:randomUUID(),expectedHalalas:1});
+  assert.equal(changed.status,409);
+  assert.equal((await getBilling(request,cookie)).orders.length,0);
+  const first = await confirm(extended,'extended');
+  assert.equal((await getBilling(request,cookie)).orders[0].halalas,5900);
+  assert.equal((await confirm(extended,'extended')).orderId,first.orderId);
+  assert.equal((await preview(extended)).analysisId,null);
+  assert.equal((await simulate(request,cookie,first.orderId,'failed')).status,200);
+  const retry = await confirm(extended,'extended');
+  assert.notEqual(retry.orderId,first.orderId);
+  assert.equal((await simulate(request,cookie,retry.orderId,'paid')).status,200);
+  assert.equal((await simulate(request,cookie,retry.orderId,'paid')).status,200);
+  const result = await preview(extended);
+  assert.ok(result.analysisId);
+  const exportResult = await request('analyses/' + result.analysisId + '/csv',{cookie});
+  assert.match(await exportResult.text(), /9018/);
+  assert.equal((await request('analyses/' + result.analysisId + '/csv',{cookie:outsider})).status,404);
+  assert.equal((await preview(invalid)).service,'quote');
+  assert.equal((await preview(oversized)).service,'quote');
+  assert.equal((await confirm(oversized,'quote')).requested,true);
+  assert.equal((await confirm(oversized,'quote')).requested,true);
+  const workflow = await (await request('projects/' + project.id + '/workflow',{cookie})).json();
+  assert.equal(workflow.handoffs.filter(item => item.action === 'quote_requested').length,1);
+  assert.equal((await getBilling(request,cookie)).usage.length,0);
 });
 
 test('the provider adapter is opt-in, sends only requested context, and distinguishes quota errors', async () => {
@@ -129,7 +175,7 @@ test('provider failures restore a held credit without prompting the provider to 
   const { billingService } = await import('../server/billing.mjs');
   const direct = new DatabaseSync(':memory:');
   try {
-    for (const revision of ['001','002','003','004']) direct.exec(readFileSync(new URL('../server/migrations/' + revision + '.sql',import.meta.url),'utf8'));
+    for (const revision of ['001','002','003','004','005']) direct.exec(readFileSync(new URL('../server/migrations/' + revision + '.sql',import.meta.url),'utf8'));
     const owner = randomUUID();
     const projectId = randomUUID();
     direct.prepare('INSERT INTO accounts VALUES (?, ?, ?, ?)').run(owner,'fixture@example.test','fixture-hash',Date.now());
@@ -141,7 +187,7 @@ test('provider failures restore a held credit without prompting the provider to 
     const service=billingService(direct,{
       json:(sink,status,body)=>Object.assign(sink,{status,body}), readBody:req=>req.body, RequestError
     },{
-      AI_PROVIDER:'openai', OPENAI_API_KEY:'fixture-placeholder', AI_ALLOWED_ACCOUNTS:owner, AI_DAILY_REQUEST_LIMIT:'1'
+      AI_PROVIDER:'openai', OPENAI_API_KEY:'fixture-placeholder', AI_ALLOWED_ACCOUNTS:owner, AI_DAILY_REQUEST_LIMIT:'8', AI_DAILY_BUDGET_HALALAS:'4'
     },async () => {
       externalCalls++;
       return Response.json({error:{code:'credit_balance_exhausted'}},{status:429});

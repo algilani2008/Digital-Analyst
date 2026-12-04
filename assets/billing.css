@@ -25,3 +25,7 @@
   .billing-row { grid-template-columns: 1fr; gap: 4px; }
   .billing-offers, .billing-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+#file-service-form { display: grid; gap: 8px; max-width: 42rem; margin-top: 16px; }
+#file-service-form[hidden] { display: none; }
+#file-service-form .btn { justify-self: start; }

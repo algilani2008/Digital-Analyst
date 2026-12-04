@@ -1,4 +1,9 @@
+export const currentPlans = [
+  { id: 'center', name: ['باقة المركز','Center plan'], monthly: 14900, monthlyCredits: 100 }
+];
+
 export const plans = [
+  ...currentPlans,
   { id: 'starter', name: ['الأساسية','Starter'], monthly: 7900, annual: 79000, monthlyCredits: 100 },
   { id: 'growth', name: ['النمو','Growth'], monthly: 17900, annual: 179000, monthlyCredits: 400 },
   { id: 'business', name: ['الأعمال','Business'], monthly: 34900, annual: 349000, monthlyCredits: 1000 }
@@ -16,7 +21,7 @@ export function itemFor(sku, cycle) {
   }
   if (cycle !== 'monthly' && cycle !== 'annual') return;
   const plan = plans.find(plan => plan.id === sku);
-  return plan && { halalas: plan[cycle], credits: plan.monthlyCredits * (cycle === 'annual' ? 12 : 1) };
+  return plan?.[cycle] && { halalas: plan[cycle], credits: plan.monthlyCredits * (cycle === 'annual' ? 12 : 1) };
 }
 
 export function nextTerm(date, cycle) {

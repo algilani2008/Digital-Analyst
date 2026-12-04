@@ -3,6 +3,7 @@ const labels = {
   intro: ['أودع مستنداتك هنا. تظهر المسودة الآلية وسجل التسليم، وتبقى المراجعة البشرية خطوة مستقلة.',
     'Deposit your documents here. The automated draft and handoff log appear below. Human review is a separate step.'],
   received: ['استلام ملخص المشروع', 'Project brief received'],
+  quote_requested: ['أُودع طلب عرض سعر لدى المدير العام', 'Quote request recorded in the management register'],
   file_received: ['إيداع ملف في سجل المدير العام', 'File deposited in the general manager register'],
   study_ready: ['إعداد مسودة الدراسة آليًا', 'Automated study draft prepared'],
   website_plan: ['إعداد نطاق تصميم وتطوير الموقع', 'Website design and development scope prepared'],
@@ -57,6 +58,7 @@ const labels = {
   breakEven: ['طلبات التعادل شهريًا', 'Monthly break-even orders'],
   missingBreakEven: ['يتعذر حساب التعادل عند هامش مساهمة يساوي صفرًا.', 'Break-even is unavailable at a zero contribution margin.'],
   print: ['طباعة أو حفظ الدراسة PDF', 'Print or save study as PDF'],
+  serviceLink: ['اعرض تكلفة تحليل الملفات', 'Check file analysis prices'],
   assistantLink: ['اسأل مساعد الدراسة', 'Ask the study assistant'],
   quota_exceeded: ['بلغت الحد الأقصى للمرفقات في هذا المشروع.', 'This project has reached its attachment limit.'],
   invalid_fields: ['تحقق من المدخلات والقيم المطلوبة.', 'Check the required inputs and values.'],
@@ -100,6 +102,8 @@ export async function mountProjectConsole({ panel, project, request, api, lang, 
   const file = element('input', null, { id: 'project-attachment', type: 'file', accept: '.pdf,.xlsx,.csv,.json', required: '' });
   const uploadButton = element('button', t('upload'), { type: 'submit', class: 'btn btn-ghost' });
   upload.append(element('label', t('file'), { for: file.id }), file, element('p', t('fileHelp')), uploadButton);
+  const billingUrl = 'billing.html?project=' + encodeURIComponent(project.id) + '&lang=' + lang;
+  const serviceLink = element('a', t('serviceLink'), { class:'btn btn-ghost', href:billingUrl + '#file-service-title' });
   const study = element('form');
   const inputs = element('div', '', { class: 'project-study-inputs' });
   const submit = element('button', t('run'), { type: 'submit', class: 'btn btn-primary' });
@@ -107,7 +111,7 @@ export async function mountProjectConsole({ panel, project, request, api, lang, 
   panel.append(
     element('p', t('intro')), latest,
     element('h4', t('transcript')), timeline,
-    element('h4', t('attachments')), fileList, upload,
+    element('h4', t('attachments')), fileList, upload, serviceLink,
     element('h4', t('assumptions')), study, report
   );
 
@@ -186,7 +190,7 @@ export async function mountProjectConsole({ panel, project, request, api, lang, 
       window.print();
     };
     const questionLink = element('a', t('assistantLink'), {
-      class: 'btn btn-ghost', href: 'billing.html?project=' + encodeURIComponent(project.id) + '&lang=' + lang + '#assistant-title'
+      class: 'btn btn-ghost', href: billingUrl + '#assistant-title'
     });
     const actions = element('div', null, { class:'project-report-actions' });
     actions.append(printButton, questionLink);

@@ -39,16 +39,23 @@
           </div>
         </section>
         <section id="billing-catalog" class="workspace-card billing-card" aria-labelledby="offers-title">
-          <div class="billing-section-head">
-            <h2 id="offers-title" data-copy="plans">باقات الاشتراك</h2>
-            <div class="billing-actions" id="billing-cycle" role="group" aria-label="مدة الاشتراك">
-              <button class="btn btn-ghost" type="button" data-cycle="monthly" aria-pressed="true" data-copy="monthly">شهري</button>
-              <button class="btn btn-ghost" type="button" data-cycle="annual" aria-pressed="false" data-copy="annual">سنوي</button>
-            </div>
-          </div>
+          <h2 id="offers-title" data-copy="plans">باقة المركز</h2>
           <div id="billing-plans" class="billing-offers"></div>
-          <h3 data-copy="addCredits">شحن رصيد إضافي</h3>
-          <div id="billing-topups" class="billing-offers"></div>
+          <p data-copy="planTerms">تستخدم حصة الباقة حتى نهاية مدتها. يبقى الوصول إلى مشاريعك وتقاريرك عند نفاد الحصة.</p>
+        </section>
+        <section id="file-service" class="workspace-card billing-card" aria-labelledby="file-service-title">
+          <h2 id="file-service-title" data-copy="fileService">أسعار تحليل الملفات</h2>
+          <div id="file-service-prices" class="billing-metrics"></div>
+          <p data-copy="fileRules">يعتمد التسعير على صيغة الملف وعدد الصفوف والأعمدة. تُحلل الملفات المؤهلة على خادم الموقع.</p>
+          <p id="file-service-empty" data-copy="noCenter">أنشئ مشروعًا في المركز وأودع مرفقك لدى المدير العام.</p>
+          <form id="file-service-form" hidden>
+            <label for="file-project" data-copy="project">المشروع</label>
+            <select id="file-project" required></select>
+            <label for="service-file" data-copy="attachment">المرفق</label>
+            <select id="service-file"></select>
+            <button class="btn btn-ghost" type="submit" data-copy="previewService">اعرض التكلفة</button>
+          </form>
+          <div id="service-result" class="billing-answer" aria-live="polite" hidden></div>
         </section>
         <section class="workspace-card billing-card" aria-labelledby="transactions-title">
           <h2 id="transactions-title" data-copy="orders">سجل الدفع التجريبي</h2>
