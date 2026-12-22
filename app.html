@@ -203,6 +203,44 @@
       </form>
       <div id="projectsBox"></div>
     </section>
+
+    <section class="card" aria-labelledby="filesTitle">
+      <h2 id="filesTitle">ملفات المشروع</h2>
+      <div class="demo-banner file-warning" role="note">
+        <b>تنبيه مهم:</b> في هذا الوضع التجريبي يُحلَّل ملفك داخل متصفحك ويُحفظ <b>ملخص التحليل والبيانات الوصفية فقط</b> على هذا الجهاز،
+        و<b>الملف الأصلي يبقى على جهازك ولا يُرفع إلى أي خادم</b> حتى ربط الخادم. احتفظ دائمًا بنسختك الأصلية.
+      </div>
+      <p class="hint file-limits" id="fileLimitsBox"></p>
+      <div class="file-dropzone" id="fileDropzone">
+        <p><b>اسحب ملفاتك هنا وأفلتها</b>، أو</p>
+        <button type="button" class="btn btn-green" id="filePickBtn">اختيار ملفات من جهازك</button>
+        <p class="hint">يمكن اختيار عدة ملفات دفعة واحدة. الأنواع المدعومة: Excel ‏(xlsx/xls/csv) وصور ‏(png/jpg/jpeg/webp/gif) وPower BI ‏(pbix/pbit) وTableau ‏(twbx/twb/hyper) وPDF وPowerPoint ‏(pptx/ppt) وWord ‏(docx/doc) وZIP وJSON وParquet. تُرفض الملفات التنفيذية وSVG.</p>
+        <input type="file" id="fileInput" multiple hidden
+          accept=".xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp,.gif,.pbix,.pbit,.twbx,.twb,.hyper,.pdf,.pptx,.ppt,.docx,.doc,.zip,.json,.parquet">
+      </div>
+      <p class="notice" id="fileStatus" role="status" aria-live="polite" hidden></p>
+      <div class="form-error file-errors" id="fileErrors" role="alert" hidden></div>
+      <div class="file-controls">
+        <label>بحث بالاسم
+          <input id="fileSearch" type="search" placeholder="مثال: مبيعات">
+        </label>
+        <label>تصفية بالنوع
+          <select id="fileCategory">
+            <option value="">كل الأنواع</option>
+            <option value="spreadsheet">جداول بيانات</option>
+            <option value="image">صور</option>
+            <option value="powerbi">Power BI</option>
+            <option value="tableau">Tableau</option>
+            <option value="pdf">PDF</option>
+            <option value="presentation">عروض تقديمية</option>
+            <option value="document">مستندات</option>
+            <option value="archive">أرشيف مضغوط</option>
+            <option value="data">بيانات</option>
+          </select>
+        </label>
+      </div>
+      <div id="filesBox"></div>
+    </section>
   </section>
 </main>
 <footer class="foot">
@@ -211,6 +249,7 @@
     <nav class="foot-links"><a href="about.html">من عبدالكريم</a><a href="pricing.html">الباقات والأسعار</a><a href="operations.html">العمليات والمتابعة</a><a href="support.html#privacy">الخصوصية</a></nav>
   </div>
 </footer>
+<script src="assets/vendor/xlsx-0.20.3.full.min.js"></script>
 <script src="assets/saas.js"></script>
 <script src="assets/pwa.js"></script>
 </body></html>
