@@ -1,0 +1,148 @@
+/* الرئيسية — مطابقة بصرية للتصميم المرجعي الفاخر الكحلي/الذهبي */
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"IBM Plex Sans Arabic","IBM Plex Sans",system-ui,sans-serif;background:#eef3f8;color:#12263f;overflow-x:hidden}
+h1,h2,h3{font-family:"Readex Pro","IBM Plex Sans Arabic",sans-serif;margin:0}
+a{text-decoration:none;color:inherit}
+.wrap{max-width:1320px;margin-inline:auto;padding-inline:28px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:12px 26px;border-radius:12px;font-weight:600;font-size:1.02rem;border:1px solid transparent;cursor:pointer}
+.skip{position:absolute;inset-inline-start:-9999px}
+.skip:focus{inset-inline-start:12px;top:12px;background:#fff;padding:8px 14px;z-index:99;border-radius:8px}
+/* الشريط العلوي */
+.topbar{background:#04122e;color:#eaf2ff;position:sticky;top:0;z-index:50;box-shadow:0 6px 24px #04122e55}
+.topbar .wrap{display:flex;align-items:center;gap:26px;min-height:76px}
+.brand{display:flex;align-items:center;gap:12px;flex-shrink:0}
+.brand img{width:46px;height:46px}
+.brand b{font-family:"Readex Pro",sans-serif;font-size:1.35rem;display:block;line-height:1.1}
+.brand small{color:#d9b45c;font-size:.72rem;letter-spacing:.04em;display:block}
+.mainnav{display:flex;gap:26px;margin-inline:auto;flex-wrap:wrap;justify-content:center}
+.mainnav a{color:#dbe7fa;font-weight:500;padding:8px 2px;border-bottom:2px solid transparent}
+.mainnav a:hover,.mainnav a[aria-current]{color:#fff;border-bottom-color:#d9b45c}
+.btn-gold{background:linear-gradient(135deg,#eecf7e,#c9a227);color:#241a04;min-height:46px;padding:10px 24px;border-radius:999px;box-shadow:0 8px 20px #c9a22744}
+.btn-gold:hover{filter:brightness(1.06)}
+/* البطل */
+.hero{background:radial-gradient(900px 520px at 18% 30%,#0a3a5c 0%,transparent 60%),radial-gradient(700px 420px at 85% -10%,#123a6e 0%,transparent 55%),linear-gradient(180deg,#04122e,#061a3d 70%,#04122e);color:#f2f7ff;position:relative;overflow:hidden}
+.hero .wrap{position:relative;padding-block:64px 150px}
+.globe{position:absolute;inset-inline-end:auto;left:-90px;top:6px;width:min(760px,72vw);opacity:.95;pointer-events:none}
+.hero-grid{position:relative;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:44px;align-items:start}
+.hero-copy{padding-top:26px}
+.hero h1{font-size:clamp(2.6rem,5.2vw,4.6rem);line-height:1.18;font-weight:700}
+.hero h1 .gold{color:#e3bc55}
+.hero h1 .teal{color:#17c3a5}
+.hero .lead{color:#c6d8f2;font-size:1.18rem;line-height:1.9;max-width:560px;margin:22px 0 30px}
+.cta{display:flex;gap:14px;flex-wrap:wrap}
+.btn-teal{background:linear-gradient(135deg,#14c8a8,#0aa37e);color:#fff;min-width:210px;box-shadow:0 14px 30px #0aa37e55}
+.btn-outline{background:#ffffff10;color:#fff;border-color:#5b7ba8;min-width:210px}
+.btn-outline:hover{background:#ffffff1f}
+.trust{display:flex;gap:0;margin-top:38px;flex-wrap:wrap}
+.trust div{display:flex;align-items:center;gap:10px;padding-inline:18px;border-inline-start:1px solid #33507c;color:#dbe7fa;font-size:.95rem;line-height:1.5}
+.trust div:first-child{padding-inline-start:0;border-inline-start:0}
+.trust svg{flex-shrink:0}
+/* بطاقة لوحة المبيعات */
+.dash-wrap{position:relative;margin-top:120px}
+.chip{position:absolute;background:#0a2148cc;border:1px solid #2b5a86;border-radius:12px;padding:10px 16px;color:#eaf6ff;backdrop-filter:blur(4px);z-index:3;box-shadow:0 12px 28px #0007}
+.chip b{color:#2fe0b8;font-size:1.05rem}
+.chip small{display:block;color:#a9c4e4}
+.chip-growth{top:-118px;inset-inline-start:38%}
+.chip-live{top:-64px;inset-inline-start:6%}
+.dash{background:#fff;color:#12263f;border-radius:18px;padding:22px;box-shadow:0 34px 70px #020b1f88;position:relative;z-index:2}
+.dash-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.dash-head h2{font-size:1.05rem}
+.dash-head small{color:#7a8aa0;display:block;font-family:inherit}
+.live-dot{color:#0aa37e;font-size:.85rem;font-weight:600}
+.sample{font-size:.72rem;color:#8a97a8;background:#eef3f8;border-radius:999px;padding:3px 10px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kpi{border:1px solid #e3ebf4;border-radius:12px;padding:12px}
+.kpi small{color:#7a8aa0;display:block;font-size:.78rem}
+.kpi b{font-size:1.12rem;display:block;margin:4px 0}
+.kpi span{color:#0aa37e;font-size:.8rem;font-weight:600}
+.dash-charts{display:grid;grid-template-columns:1.55fr 1fr;gap:14px;margin-top:14px}
+.chart-box{border:1px solid #e3ebf4;border-radius:12px;padding:14px}
+.chart-box h3{font-size:.88rem;margin-bottom:8px}
+.legend{font-size:.75rem;color:#7a8aa0}
+.donut-flex{display:flex;align-items:center;gap:12px}
+.donut-legend{font-size:.8rem;color:#43566e;line-height:2}
+.donut-legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px}
+.insight{margin-top:14px;background:#e6f7f2;border:1px solid #bfe9dc;color:#0b5c4a;border-radius:12px;padding:12px 16px;font-size:.92rem}
+/* شريط الجهات */
+.gov-strip{background:#f7fafc;border-bottom:1px solid #e3ebf4;padding:26px 0 30px;margin-top:-96px;position:relative}
+.gov-strip p{text-align:center;color:#7a8aa0;margin:0 0 14px}
+.gov-names{display:flex;justify-content:center;gap:34px;flex-wrap:wrap;color:#5b718c;font-weight:700;font-size:1.05rem}
+/* الخدمات */
+.section{padding:76px 0 20px}
+.eyebrow{text-align:center;color:#c9a227;font-weight:700;letter-spacing:.06em}
+.section h2.title{text-align:center;font-size:clamp(1.9rem,3.4vw,2.7rem);color:#0a2148;margin:10px 0}
+.section .sub{text-align:center;color:#5b718c;max-width:640px;margin:0 auto 42px;line-height:1.9}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.card{background:#fff;border-radius:18px;padding:30px 28px;box-shadow:0 16px 40px #0a214812;border-top:4px solid #d9b45c}
+.card.teal{border-top-color:#0aa37e}
+.card.navy{border-top-color:#0a3a6e}
+.icon{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;margin-bottom:18px}
+.icon.gold{background:linear-gradient(135deg,#eecf7e,#c9a227)}
+.icon.teal{background:linear-gradient(135deg,#14c8a8,#0a7a8c)}
+.icon.navy{background:linear-gradient(135deg,#123a6e,#0aa3a8)}
+.card h3{font-size:1.35rem;color:#0a2148;margin-bottom:10px}
+.card p{color:#5b718c;line-height:1.9;margin:0 0 16px}
+.card ul{list-style:none;padding:0;margin:0 0 20px;line-height:2.1;color:#2c4258}
+.card ul li::before{content:"✓";color:#0aa37e;font-weight:700;margin-inline-end:8px}
+.more{color:#0a7a8c;font-weight:700}
+/* شريط العرض */
+.offer{margin:64px 0 10px;background:radial-gradient(560px 300px at 12% 50%,#0a4a5c,transparent 65%),linear-gradient(120deg,#04122e,#0a2a57);border-radius:22px;color:#f2f7ff;padding:44px;display:grid;grid-template-columns:1.2fr .8fr;gap:34px;align-items:center;overflow:hidden;position:relative}
+.badge{display:inline-block;background:linear-gradient(135deg,#eecf7e,#c9a227);color:#241a04;font-weight:700;border-radius:999px;padding:5px 16px;font-size:.85rem}
+.offer h2{font-size:clamp(1.8rem,3vw,2.5rem);margin:16px 0 10px}
+.offer p{color:#c6d8f2;line-height:1.9;margin:0 0 18px}
+.offer ul{list-style:none;display:flex;gap:24px;flex-wrap:wrap;padding:0;margin:0;color:#dbe7fa}
+.offer ul li::before{content:"✓";color:#2fe0b8;font-weight:700;margin-inline-end:7px}
+.price-side{text-align:center}
+.price-side .price{font-size:clamp(3.4rem,6vw,5.2rem);font-weight:700;font-family:"Readex Pro",sans-serif;line-height:1}
+.price-side .price small{font-size:1.4rem;color:#e3bc55}
+.price-side p{color:#a9c4e4;margin:8px 0 20px}
+/* الأخبار */
+.news-head{display:flex;align-items:end;justify-content:space-between;gap:18px;margin-bottom:30px;flex-wrap:wrap}
+.news-head .eyebrow{text-align:start}
+.news-head h2{font-size:clamp(1.7rem,3vw,2.4rem);color:#0a2148;margin-top:8px}
+.all-news{color:#0a7a8c;font-weight:700}
+.news-card{background:#fff;border-radius:18px;overflow:hidden;box-shadow:0 16px 40px #0a214812}
+.news-top{height:150px;position:relative;display:flex;align-items:end;padding:18px;color:#fff}
+.news-top.moc{background:linear-gradient(135deg,#0a5c46,#0aa37e)}
+.news-top.zatca{background:linear-gradient(135deg,#0a2a57,#0a7a8c)}
+.news-top.monshaat{background:linear-gradient(135deg,#7a5a10,#c9a227)}
+.news-top b{font-size:1.5rem;font-family:"Readex Pro",sans-serif}
+.news-top small{display:block;color:#ffffffcc}
+.news-body{padding:22px}
+.news-body h3{font-size:1.12rem;color:#0a2148;line-height:1.7;margin-bottom:8px}
+.news-body p{color:#5b718c;line-height:1.85;margin:0 0 16px}
+/* فوتر */
+footer{background:#04122e;color:#a9c4e4;margin-top:80px;padding:34px 0}
+footer .wrap{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+footer a{color:#dbe7fa}
+.foot-links{display:flex;gap:20px;flex-wrap:wrap}
+/* تجاوب */
+@media(max-width:1080px){
+  .hero-grid{grid-template-columns:1fr}
+  .dash-wrap{margin-top:70px;max-width:680px}
+  .chip-growth{top:-84px}
+  .chip-live{top:-44px}
+  .cards{grid-template-columns:1fr 1fr}
+  .offer{grid-template-columns:1fr}
+  .mainnav{order:3;flex-basis:100%;padding-bottom:12px}
+  .topbar .wrap{flex-wrap:wrap;padding-block:12px;row-gap:6px}
+}
+@media(max-width:640px){
+  .wrap{padding-inline:16px}
+  .hero .wrap{padding-block:40px 130px}
+  .globe{width:130vw;left:-55vw;top:120px;opacity:.55}
+  .hero h1{font-size:2.45rem}
+  .cta{display:grid}
+  .cta .btn{width:100%}
+  .trust div{padding-inline:12px;font-size:.88rem}
+  .kpis{grid-template-columns:1fr 1fr}
+  .dash-charts{grid-template-columns:1fr}
+  .cards{grid-template-columns:1fr}
+  .offer{padding:30px 22px}
+  .gov-names{gap:18px;font-size:.95rem}
+  .brand b{font-size:1.15rem}
+  .btn-gold{margin-inline-start:auto}
+  .section{padding-top:54px}
+}
+@media(max-width:640px){.chip-growth{inset-inline-start:auto;inset-inline-end:4%}.chip-live{inset-inline-start:2%}.dash{padding:16px}.kpi b{font-size:1rem}}
