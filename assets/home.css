@@ -6,13 +6,14 @@
 .home .hero {
   position: relative; isolation: isolate; margin-block: 26px; overflow: hidden;
   border-radius: 24px; padding: clamp(22px, 4.5vw, 68px); gap: clamp(24px, 4vw, 52px);
-  min-height: 450px; color: #f2fff9; background: #102a2a;
-  background-image: radial-gradient(ellipse at 22% 100%, #2a6053, transparent 67%);
+  min-height: 450px; color: #f4f7ff; background: #071633;
+  background-image: radial-gradient(ellipse at 18% 0%, #0e4d64, transparent 55%), radial-gradient(ellipse at 85% 110%, #8a6a1f55, transparent 55%), linear-gradient(135deg,#071633,#0a2450 60%,#07293d);
+  border: 1px solid #c9a22766; box-shadow: 0 24px 60px #04122e66;
 }
 .home .hero h1 { font-size: clamp(2.25rem, 5vw, 4.25rem); line-height: 1.16; }
 .home .hero .lead { color: #d2e7e0; }
-.home .hero .btn-primary { background: #c9eeb5; color: #153328; }
-.home .hero .btn-ghost { color: #f2fff9; border-color: #7aa499; }
+.home .hero .btn-primary { background: linear-gradient(135deg,#e8c766,#c9a227); color: #1a1405; border-color:#e8c766; }
+.home .hero .btn-ghost { color: #eaf2ff; border-color: #3f7ea6; }
 .home .hero .panel { color: var(--fg); padding: clamp(12px, 2vw, 24px); }
 .home .hero .kpis { gap: 8px; }
 .home .hero .kpi .value { text-align: start; font-size: clamp(1.05rem, 2vw, 1.5rem); }
@@ -62,3 +63,10 @@
 .tour-transcript summary { cursor: pointer; font-weight: 600; }
 .tour-transcript ol { margin-block: 8px 2px; padding-inline-start: 25px; }
 .tour-release-note { color: var(--muted); font-size: .92rem; margin: 0 0 10px; }
+
+.home .offers-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-block:18px}
+.home .offer-card{border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--surface)}
+.home .offer-card b{font-size:1.35rem}
+.home .ops-band{margin-block:18px;border-radius:20px;padding:clamp(20px,3.5vw,40px);color:#eaf6f0;background:linear-gradient(135deg,#0b1f1c,#123a30 60%,#3a2f10);border:1px solid #c9a22755}
+.home .ops-band p{color:#cfe6da;max-width:720px}
+.home .ops-band .btn-primary{background:linear-gradient(135deg,#e8c766,#c9a227);color:#1a1405;border-color:#e8c766}
