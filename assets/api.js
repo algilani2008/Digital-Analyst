@@ -45,9 +45,9 @@
   var PACKAGES = [
     { id: "free", name: "التجربة المجانية", price: 0, period: "once", limits: { credits: 4, maint: 3, requests: 1 },
       features: ["تجربة الأدوات على بياناتك", "استشارة أولى"] },
-    { id: "start", name: "الانطلاقة", price: null, period: "once", limits: { credits: 30, maint: 20, requests: 5 },
+    { id: "start", name: "الانطلاقة", price: 2990, period: "once", limits: { credits: 30, maint: 20, requests: 5 },
       features: ["موقع تعريفي حتى 5 صفحات", "نموذج تواصل وربط واتساب", "إعداد Google Analytics 4"] },
-    { id: "growth", name: "النمو", price: null, period: "monthly", limits: { credits: 150, maint: 100, requests: 20 },
+    { id: "growth", name: "النمو", price: 5990, period: "monthly", limits: { credits: 150, maint: 100, requests: 20 },
       features: ["كل ما في الانطلاقة", "لوحة مؤشرات أداء", "تتبع مصادر العملاء والإعلانات", "تقرير شهري بالتوصيات"] },
     { id: "pro", name: "المتكامل", price: null, period: "monthly", limits: { credits: null, maint: null, requests: null },
       features: ["وثيقة متطلبات النظام", "مخططات سير العمل وقاعدة البيانات", "واجهات وصلاحيات", "لوحة إدارية لمتابعة الأداء"] }
