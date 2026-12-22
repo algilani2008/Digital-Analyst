@@ -10,6 +10,8 @@
   function head(t, a) { return '<div class="top"><div class="row"><button class="btn ghost sm menu-btn" type="button" data-menu>القائمة</button><h1>' + E(t) + '</h1></div><div class="acts">' + (a || "") + "</div></div>"; }
   function table(h, rows, empty) { return rows.length ? '<div class="scroll"><table><thead><tr>' + h.map(function (x) { return "<th>" + E(x) + "</th>"; }).join("") + "</tr></thead><tbody>" + rows.join("") + "</tbody></table></div>" : '<p class="empty">' + E(empty) + "</p>"; }
   function invState(i) { return i.status === "مستحقة" && UI.daysTo(i.due) < 0 ? "متأخرة" : i.status; }
+  /* روابط التقارير: https مطلق فقط عبر نفس تحقق DA.save، وأي رابط غيره (javascript:/data:/http/نسبي) ما يظهر كرابط */
+  function reportUrl(r) { return r && DA.safeHttpsUrl ? DA.safeHttpsUrl(r.url) : ""; }
   function bind(sel, fn) { $("main").querySelectorAll(sel).forEach(function (el) { el.onclick = function (e) { e.preventDefault(); fn(el); }; }); }
 
   async function go(v) {
@@ -44,7 +46,7 @@
         (n !== null && n <= 7 ? '<p class="demo-bar">' + (n < 0 ? "اشتراكك انتهى" : "اشتراكك ينتهي بعد " + n + " يوم") + '. <a href="https://wa.me/' + WA + "?text=" + encodeURIComponent("السلام عليكم، أبي أجدد اشتراك " + c.company + " في باقة " + p.name + ".") + '" target="_blank" rel="noopener noreferrer">جدّد عبر واتساب</a></p>' : "") +
         '<div class="grid2"><section class="card"><h2>' + (proj ? E(proj.title) : "مشروعك") + "</h2>" + (proj ? stagesHtml(proj) + (proj.due ? '<p class="small muted">التسليم المتوقع: ' + UI.date(proj.due) + "</p>" : "") : '<p class="empty">ما فيه مشروع جاري.</p>') + "</section>" +
         '<section class="card"><h2>استخدامك هذا الشهر</h2><div style="display:flex;flex-direction:column;gap:12px">' + meter("رصيد التحليل", u.credits, p.limits.credits) + meter("طلبات الصيانة", u.maint, p.limits.maint) + meter("طلبات الخدمة", u.requests, p.limits.requests) + '</div><button class="btn" data-tools type="button" style="margin-top:14px">افتح الأدوات</button></section></div>' +
-        (last ? '<section class="card"><h2>آخر تقرير</h2><p><b>' + E(last.title) + "</b> · " + UI.date(last.date) + "</p>" + (last.note ? '<p class="muted" style="margin-top:6px">' + E(last.note) + "</p>" : "") + (last.url ? '<a class="btn ghost sm" style="margin-top:10px" href="' + E(last.url) + '" target="_blank" rel="noopener noreferrer">فتح</a>' : "") + "</section>" : "");
+        (last ? '<section class="card"><h2>آخر تقرير</h2><p><b>' + E(last.title) + "</b> · " + UI.date(last.date) + "</p>" + (last.note ? '<p class="muted" style="margin-top:6px">' + E(last.note) + "</p>" : "") + (reportUrl(last) ? '<a class="btn ghost sm" style="margin-top:10px" href="' + E(reportUrl(last)) + '" target="_blank" rel="noopener noreferrer">فتح</a>' : last.url ? '<p class="small muted" style="margin-top:10px">رابط التقرير غير متاح.</p>' : "") + "</section>" : "");
       bind("[data-tools]", function () { go("tools"); });
     },
     tools: function (m) {
@@ -70,7 +72,7 @@
     },
     reports: function (m) {
       var list = M.reports.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; });
-      m.innerHTML = head("تقاريري") + (list.length ? '<div class="grid2">' + list.map(function (r) { return '<section class="card" style="display:flex;flex-direction:column;gap:8px"><span class="pill">' + E(r.kind) + "</span><h2>" + E(r.title) + '</h2><p class="small muted">' + UI.date(r.date) + (r.period ? " · فترة " + E(r.period) : "") + "</p>" + (r.note ? "<p>" + E(r.note) + "</p>" : "") + (r.url ? '<a class="btn sm" style="align-self:flex-start" href="' + E(r.url) + '" target="_blank" rel="noopener noreferrer">فتح ' + E(r.kind) + "</a>" : '<p class="small muted">بدون رابط.</p>') + "</section>"; }).join("") + "</div>" : '<p class="empty">ما نُشرت تقارير للحين. تقاريرك ولوحاتك تظهر هنا أول ما تجهز.</p>');
+      m.innerHTML = head("تقاريري") + (list.length ? '<div class="grid2">' + list.map(function (r) { return '<section class="card" style="display:flex;flex-direction:column;gap:8px"><span class="pill">' + E(r.kind) + "</span><h2>" + E(r.title) + '</h2><p class="small muted">' + UI.date(r.date) + (r.period ? " · فترة " + E(r.period) : "") + "</p>" + (r.note ? "<p>" + E(r.note) + "</p>" : "") + (reportUrl(r) ? '<a class="btn sm" style="align-self:flex-start" href="' + E(reportUrl(r)) + '" target="_blank" rel="noopener noreferrer">فتح ' + E(r.kind) + "</a>" : '<p class="small muted">' + (r.url ? "رابط التقرير غير متاح." : "بدون رابط.") + "</p>") + "</section>"; }).join("") + "</div>" : '<p class="empty">ما نُشرت تقارير للحين. تقاريرك ولوحاتك تظهر هنا أول ما تجهز.</p>');
     },
     invoices: function (m) {
       var list = M.invoices.slice().sort(function (a, b) { return b.no - a.no; });
