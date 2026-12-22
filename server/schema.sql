@@ -21,8 +21,17 @@ CREATE TABLE IF NOT EXISTS packages (
   lim_credits DECIMAL(10,2) NULL,                 -- رصيد التحليل الشهري، NULL = بدون حد
   lim_maint   INT NULL,
   lim_requests INT NULL,
+  lim_file_mb INT NULL,                           -- أكبر ملف مشروع واحد بالميجابايت، NULL = بدون حد باقة
+  lim_files_total_mb INT NULL,                    -- إجمالي حجم ملفات المشاريع بالميجابايت، NULL = بدون حد باقة
+  lim_file_count INT NULL,                        -- أكبر عدد ملفات مشاريع، NULL = بدون حد باقة
   features    JSON NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- لقاعدة موجودة من قبل بدون أعمدة حدود الملفات: شغّل الأسطر الثلاثة التالية مرة
+-- واحدة فقط قبل إعادة استيراد هذا الملف (إن ظهر خطأ «عمود موجود» فهي موجودة
+-- أصلًا، تجاهل الخطأ)، ثم أعد الاستيراد لتعبئة قيم الباقات المعتمدة أسفل الملف.
+-- ALTER TABLE packages ADD COLUMN lim_file_mb INT NULL AFTER lim_requests;
+-- ALTER TABLE packages ADD COLUMN lim_files_total_mb INT NULL AFTER lim_file_mb;
+-- ALTER TABLE packages ADD COLUMN lim_file_count INT NULL AFTER lim_files_total_mb;
 
 CREATE TABLE IF NOT EXISTS clients (
   id          CHAR(36)     PRIMARY KEY,
@@ -52,6 +61,7 @@ CREATE TABLE IF NOT EXISTS users (
   username    VARCHAR(30)  NOT NULL UNIQUE,
   name        VARCHAR(80)  NOT NULL,
   role        ENUM('owner','client') NOT NULL,
+  role_key    VARCHAR(30)  NOT NULL DEFAULT 'client', -- owner/ops_manager/analyst/support/accountant/client/viewer
   client_id   CHAR(36)     NULL UNIQUE,           -- حساب واحد لكل عميل
   pass_hash   VARCHAR(255) NOT NULL,              -- password_hash()
   must_change TINYINT(1)   NOT NULL DEFAULT 1,
@@ -85,6 +95,33 @@ CREATE TABLE IF NOT EXISTS projects (
   due_date    DATE NULL,
   stages      JSON NOT NULL,                      -- [{name, done, date}]
   CONSTRAINT fk_proj_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ملفات مشاريع العملاء: الملف نفسه على القرص خارج جذر الويب باسم عشوائي
+-- (stored_name)، وهنا البيانات الوصفية فقط. لا يُقدَّم أي ملف برابط مباشر؛
+-- التنزيل عبر GET client/files/download بعد تحقق الجلسة والملكية.
+-- analysis لتحليل يُحسب على الخادم مستقبلًا؛ تحليل يرسله العميل لا يُوثق به
+-- ولا يُخزَّن (انظر API.md).
+CREATE TABLE IF NOT EXISTS project_files (
+  id            CHAR(36)     PRIMARY KEY,
+  client_id     CHAR(36)     NOT NULL,
+  project_id    CHAR(36)     NULL,                -- اختياري: ربط الملف بمشروع العميل
+  original_name VARCHAR(255) NOT NULL,            -- اسم العميل الأصلي للعرض والتنزيل فقط
+  stored_name   VARCHAR(80)  NOT NULL UNIQUE,     -- عشوائي 32 بايت hex + امتداد آمن
+  mime          VARCHAR(100) NOT NULL,            -- MIME الحقيقي من finfo وقت الرفع
+  size_bytes    BIGINT UNSIGNED NOT NULL,
+  sha256        CHAR(64)     NOT NULL,            -- بصمة محتوى الملف
+  kind          VARCHAR(20)  NOT NULL,            -- data/image/bi/document/archive/other
+  analysis      JSON NULL,                        -- تحليل خادمي مستقبلًا، لا من العميل
+  created_by    CHAR(36)     NULL,                -- يبقى السجل إن حُذف حساب الرافع
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX ix_pf_client_created (client_id, created_at),
+  INDEX ix_pf_client_kind (client_id, kind),
+  INDEX ix_pf_project (project_id),
+  INDEX ix_pf_created (created_at),
+  CONSTRAINT fk_pf_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  CONSTRAINT fk_pf_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+  CONSTRAINT fk_pf_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS requests (
@@ -289,15 +326,87 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   INDEX ix_webhook_status (status, received_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- الباقات المعتمدة (الأسعار قبل الضريبة؛ الحدود شهرية: رصيد تحليل / صيانة / طلبات، NULL = بدون حد)
-INSERT INTO packages (id, name, price, period, lim_credits, lim_maint, lim_requests, features) VALUES
- ('free',     'التجربة المجانية', 0,    'once',    4,    3,    1,    JSON_ARRAY('تجربة الأدوات على بياناتك','استشارة أولى')),
- ('start',    'الانطلاقة',        2990, 'once',    30,   20,   5,    JSON_ARRAY('موقع تعريفي حتى 5 صفحات','نموذج تواصل وربط واتساب','إعداد Google Analytics 4')),
- ('followup', 'المتابعة الشهرية', 790,  'monthly', 30,   20,   5,    JSON_ARRAY('متابعة شهرية للمؤشرات','تقرير شهري بالتوصيات','تذكيرات الانتهاء والمتابعة')),
- ('growth',   'النمو',            5990, 'once',    150,  100,  20,   JSON_ARRAY('كل ما في الانطلاقة','لوحة مؤشرات أداء','تتبع مصادر العملاء والإعلانات','تقرير شهري بالتوصيات')),
- ('pro',      'المتكامل',         NULL, 'monthly', NULL, NULL, NULL, JSON_ARRAY('وثيقة متطلبات النظام','مخططات سير العمل وقاعدة البيانات','واجهات وصلاحيات','لوحة إدارية لمتابعة الأداء'))
+-- الباقات المعتمدة (الأسعار قبل الضريبة؛ الحدود شهرية: رصيد تحليل / صيانة / طلبات،
+-- وحدود ملفات المشاريع: أكبر ملف MB / إجمالي MB / عدد ملفات، NULL = بدون حد باقة)
+INSERT INTO packages (id, name, price, period, lim_credits, lim_maint, lim_requests,
+  lim_file_mb, lim_files_total_mb, lim_file_count, features) VALUES
+ ('free',     'التجربة المجانية', 0,    'once',    4,    3,    1,    5,   50,   10,   JSON_ARRAY('تجربة الأدوات على بياناتك','استشارة أولى')),
+ ('start',    'الانطلاقة',        2990, 'once',    30,   20,   5,    25,  500,  50,   JSON_ARRAY('موقع تعريفي حتى 5 صفحات','نموذج تواصل وربط واتساب','إعداد Google Analytics 4')),
+ ('followup', 'المتابعة الشهرية', 790,  'monthly', 30,   20,   5,    25,  500,  50,   JSON_ARRAY('متابعة شهرية للمؤشرات','تقرير شهري بالتوصيات','تذكيرات الانتهاء والمتابعة')),
+ ('growth',   'النمو',            5990, 'once',    150,  100,  20,   100, 5000, 200,  JSON_ARRAY('كل ما في الانطلاقة','لوحة مؤشرات أداء','تتبع مصادر العملاء والإعلانات','تقرير شهري بالتوصيات')),
+ ('pro',      'المتكامل',         NULL, 'monthly', NULL, NULL, NULL, 250, NULL, NULL, JSON_ARRAY('وثيقة متطلبات النظام','مخططات سير العمل وقاعدة البيانات','واجهات وصلاحيات','لوحة إدارية لمتابعة الأداء'))
 ON DUPLICATE KEY UPDATE
   name = VALUES(name), price = VALUES(price), period = VALUES(period),
   lim_credits = VALUES(lim_credits), lim_maint = VALUES(lim_maint),
-  lim_requests = VALUES(lim_requests), features = VALUES(features);
+  lim_requests = VALUES(lim_requests),
+  lim_file_mb = VALUES(lim_file_mb), lim_files_total_mb = VALUES(lim_files_total_mb),
+  lim_file_count = VALUES(lim_file_count), features = VALUES(features);
 -- حساب المالك يُنشأ مرة وحدة بسكربت setup.php يحذف نفسه بعد التشغيل (انظر API.md).
+
+-- ===== الأدوار والصلاحيات الرسمية (صفحة الأدمن) =====
+-- لقاعدة موجودة: ALTER TABLE users ADD COLUMN role_key VARCHAR(30) NOT NULL DEFAULT 'client' AFTER role;
+-- ثم حدّث مالكًا موجودًا: UPDATE users SET role_key='owner' WHERE role='owner';
+CREATE TABLE IF NOT EXISTS roles (
+  id          VARCHAR(30) PRIMARY KEY,   -- owner/ops_manager/analyst/support/accountant/client/viewer
+  name        VARCHAR(60) NOT NULL,
+  description VARCHAR(200) NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS permissions (
+  id          VARCHAR(50) PRIMARY KEY,   -- مثل users.manage
+  name        VARCHAR(100) NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+  role_id       VARCHAR(30) NOT NULL,
+  permission_id VARCHAR(50) NOT NULL,
+  PRIMARY KEY (role_id, permission_id),
+  CONSTRAINT fk_rp_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rp_perm FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+-- تخصيص مستخدم: إن وجدت صفوف له فهي صلاحياته النهائية بدل صلاحيات دوره.
+CREATE TABLE IF NOT EXISTS user_permissions (
+  user_id       CHAR(36) NOT NULL,
+  permission_id VARCHAR(50) NOT NULL,
+  granted_by    CHAR(36) NULL,
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, permission_id),
+  CONSTRAINT fk_up_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_up_perm FOREIGN KEY (permission_id) REFERENCES permissions(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+INSERT INTO roles (id, name, description) VALUES
+ ('owner','مالك','كل الصلاحيات دائمًا'),
+ ('ops_manager','مدير عمليات','تشغيل المنشآت والمستخدمين والدعم والتقارير'),
+ ('analyst','محلل بيانات','رفع وتحليل ملفات وإصدار تقارير'),
+ ('support','دعم','طلبات الدعم وعرض المنشآت'),
+ ('accountant','محاسب','باقات وفواتير وسجل نشاط'),
+ ('client','عميل منشأة','ملفات وطلبات منشأته فقط'),
+ ('viewer','مشاهد','عرض فقط')
+ON DUPLICATE KEY UPDATE name=VALUES(name), description=VALUES(description);
+
+INSERT INTO permissions (id, name) VALUES
+ ('users.view','عرض المستخدمين والمنشآت'),('users.manage','إدارة المستخدمين وإصدار الدخول'),
+ ('tenants.manage','إدارة المنشآت وحالتها'),('plans.manage','تغيير الباقات والاشتراكات'),
+ ('billing.manage','الفواتير والمدفوعات'),('files.upload','رفع ملفات المشاريع'),
+ ('files.download','تنزيل الملفات والتقارير'),('files.delete','حذف الملفات'),
+ ('support.manage','طلبات الدعم'),('reports.manage','إصدار التقارير النهائية'),
+ ('gov.manage','الأخبار والمتطلبات الحكومية'),('settings.manage','إعدادات المنصة'),
+ ('audit.view','عرض سجل النشاط')
+ON DUPLICATE KEY UPDATE name=VALUES(name);
+
+INSERT IGNORE INTO role_permissions (role_id, permission_id)
+SELECT 'owner', id FROM permissions;
+INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES
+ ('ops_manager','users.view'),('ops_manager','users.manage'),('ops_manager','tenants.manage'),
+ ('ops_manager','plans.manage'),('ops_manager','files.upload'),('ops_manager','files.download'),
+ ('ops_manager','files.delete'),('ops_manager','support.manage'),('ops_manager','reports.manage'),
+ ('ops_manager','gov.manage'),('ops_manager','audit.view'),
+ ('analyst','users.view'),('analyst','files.upload'),('analyst','files.download'),
+ ('analyst','reports.manage'),('analyst','gov.manage'),
+ ('support','users.view'),('support','support.manage'),('support','files.download'),
+ ('accountant','users.view'),('accountant','plans.manage'),('accountant','billing.manage'),
+ ('accountant','audit.view'),
+ ('client','files.upload'),('client','files.download'),('client','support.manage'),
+ ('viewer','users.view');
