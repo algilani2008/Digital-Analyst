@@ -130,3 +130,33 @@ input:focus,select:focus,textarea:focus{outline:2px solid #37d99a;outline-offset
   .card{padding:18px}
   .topbar .btn{flex:1}
 }
+/* ملفات المشروع */
+.file-warning{margin-bottom:14px}
+.file-limits{text-align:start;margin:0 0 14px}
+.file-dropzone{border:2px dashed #24503d;border-radius:16px;background:#0b1d15;padding:28px 20px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.file-dropzone:hover{border-color:#37d99a}
+.file-dropzone.dragging{border-color:#2fe08c;background:#0f2a1e}
+.file-dropzone p{margin:0 0 14px;color:#c4ddd2;line-height:1.9}
+.file-dropzone .hint{margin:14px auto 0;max-width:760px;line-height:1.9}
+.file-errors{margin-top:14px}
+.file-errors ul{margin:8px 0 0;padding-inline-start:20px;line-height:1.9}
+#fileStatus{margin-top:14px}
+.file-controls{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-top:18px}
+.file-item{display:flex;gap:16px;align-items:flex-start}
+.file-thumb{width:96px;height:96px;object-fit:cover;border-radius:12px;border:1px solid #24503d;flex-shrink:0;background:#050d0a}
+.file-main{flex:1;min-width:0}
+.file-details{margin-top:10px;border-top:1px solid #16382b;padding-top:10px}
+.file-details summary{cursor:pointer;color:#37d99a;font-weight:600;padding:6px 0}
+.file-details p{margin:8px 0}
+.file-table-wrap{overflow-x:auto;margin:10px 0;border:1px solid #16382b;border-radius:10px}
+.file-table{border-collapse:collapse;width:100%;font-size:.9rem}
+.file-table caption{text-align:start;color:#9fd8bf;padding:10px 12px;font-weight:600}
+.file-table th,.file-table td{border-top:1px solid #16382b;padding:8px 12px;text-align:start;color:#c4ddd2;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.file-table th{color:#37d99a;background:#0c1d16}
+.file-entries{list-style:none;padding:0;margin:8px 0;display:grid;gap:5px;color:#c4ddd2;font-size:.92rem;max-height:320px;overflow:auto}
+.file-entries small{color:#8fb3a2}
+@media (max-width:640px){
+  .file-controls{grid-template-columns:1fr}
+  .file-item{flex-direction:column}
+  .file-thumb{width:100%;height:180px}
+}
