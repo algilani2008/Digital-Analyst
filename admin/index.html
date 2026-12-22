@@ -2,27 +2,165 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>مركز التحكم | العالم الرقمي</title>
-<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>صفحة الأدمن الرسمية | العالم الرقمي</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="إدارة منشآت ومستخدمي وصلاحيات العالم الرقمي وتجربة الرفع والتحليل والتقارير.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'self'; object-src 'none'; frame-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; upgrade-insecure-requests">
 <meta name="referrer" content="no-referrer">
-<link rel="icon" type="image/svg+xml" href="../assets/brand/favicon.svg">
+<link rel="icon" type="image/svg+xml" href="../assets/brand/icon.svg">
+<link rel="manifest" href="../manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="../assets/da.css?v=9">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Readex+Pro:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="admin.css">
 </head>
 <body>
-<div class="shell">
-  <aside class="side" id="side">
-    <a class="brand" href="../"><span class="mark" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="26" r="13" stroke="#fff" stroke-width="2.6"/><ellipse cx="23" cy="26" rx="5.6" ry="13" stroke="#fff" stroke-width="1.8" opacity=".8"/><path d="M10.5 30.5 17 26.5l5 2.5 8-9 7.5-7" stroke="#F0B45F" stroke-width="3"/><circle cx="38" cy="12.5" r="3.1" fill="#F0B45F" stroke="none"/></svg></span>العالم الرقمي</a>
-    <p class="zone">مركز التحكم</p>
-    <nav class="nav" id="nav" aria-label="أقسام مركز التحكم"></nav>
-    <div class="foot"><span>مرحبًا <b id="who"></b></span><button class="btn sm" id="out" type="button">تسجيل الخروج</button></div>
-  </aside>
-  <main class="main" id="main" tabindex="-1"></main>
-</div>
-<script src="../assets/api.js?v=9"></script>
-<script src="admin.js?v=9"></script>
+<a class="skip" href="#main">تخطَّ إلى المحتوى</a>
+<header class="topbar">
+  <div class="wrap top-in">
+    <a class="brand" href="../index.html"><img src="../assets/brand/icon.svg" alt="" width="44" height="44"><span><b>العالم الرقمي</b><small>صفحة الأدمن الرسمية</small></span></a>
+    <nav class="top-links" aria-label="روابط الموقع">
+      <a href="../index.html">الرئيسية</a><a href="../operations.html">العمليات والمتابعة</a><a href="../app.html">دخول المنشأة</a>
+    </nav>
+    <div class="who-box"><span id="who" hidden></span><button id="logoutBtn" class="btn btn-dark btn-sm" type="button" hidden>تسجيل الخروج</button></div>
+  </div>
+</header>
+<main id="main" class="wrap">
+  <div id="notice" class="notice" role="status" hidden></div>
+
+  <section id="authView" class="auth-card" hidden>
+    <p class="eyebrow"><i></i> إدارة المنصة</p>
+    <h1 id="authTitle">دخول الأدمن</h1>
+    <p class="muted" id="authIntro">سجّل دخولك بحساب الأدمن لإدارة المنشآت والمستخدمين والصلاحيات.</p>
+    <form id="setupForm" class="form" hidden>
+      <label>اسم المالك<input name="displayName" required maxlength="80" autocomplete="name" placeholder="مثال: عبدالكريم الجيلاني"></label>
+      <label>اسم المستخدم<input name="username" required maxlength="30" autocomplete="username" dir="ltr" placeholder="owner"></label>
+      <label>كلمة المرور<input name="password" required type="password" minlength="10" autocomplete="new-password"></label>
+      <label>تأكيد كلمة المرور<input name="password2" required type="password" minlength="10" autocomplete="new-password"></label>
+      <p class="hint">أول مرة فقط: تنشئ حساب المالك بكلمة تختارها، وتُحفظ مشفرة PBKDF2 على هذا الجهاز في الوضع التجريبي. لا توجد كلمة معروفة في الكود.</p>
+      <p id="setupError" class="error" role="alert" hidden></p>
+      <button class="btn btn-green" type="submit">إنشاء حساب المالك والدخول</button>
+    </form>
+    <form id="loginForm" class="form" hidden>
+      <label>اسم المستخدم<input name="username" required maxlength="30" autocomplete="username" dir="ltr"></label>
+      <label>كلمة المرور<input name="password" required type="password" autocomplete="current-password"></label>
+      <p id="loginError" class="error" role="alert" hidden></p>
+      <button class="btn btn-green" type="submit">دخول الأدمن</button>
+    </form>
+    <form id="changeForm" class="form" hidden>
+      <p class="hint warn">كلمة مرورك مؤقتة. عيّن كلمة جديدة قبل استخدام الأدمن.</p>
+      <label>كلمة المرور الجديدة<input name="password" required type="password" minlength="10" autocomplete="new-password"></label>
+      <label>تأكيدها<input name="password2" required type="password" minlength="10" autocomplete="new-password"></label>
+      <p id="changeError" class="error" role="alert" hidden></p>
+      <button class="btn btn-green" type="submit">حفظ الكلمة الجديدة</button>
+    </form>
+  </section>
+
+  <section id="dashView" hidden>
+    <div class="hero">
+      <div>
+        <p class="eyebrow"><i></i> مركز تحكم العالم الرقمي</p>
+        <h1>المنشآت والمستخدمون <span>والصلاحيات</span></h1>
+        <p>أدر الاشتراكات والباقات والفواتير وطلبات الدعم والتذكيرات والملفات، وجرّب المسار الكامل من إنشاء منشأة ورفع ملف إلى تقرير نهائي يصل العميل.</p>
+      </div>
+      <div class="hero-actions">
+        <button id="seedBtn" class="btn btn-gold" type="button">إنشاء بيانات تجريبية</button>
+        <a class="btn btn-dark" href="../app.html">فتح دخول المنشأة</a>
+      </div>
+    </div>
+    <p class="honest"><b>وضع تجريبي محلي:</b> الصلاحيات تُفرض في هذه الواجهة وتُحفظ على هذا الجهاز، والفرض الحقيقي الملزم يكون خادميًا عند ربط Hostinger. لا تُرسل كلمات المرور المؤقتة عبر واتساب؛ تظهر مرة واحدة هنا فقط.</p>
+
+    <nav class="tabs" aria-label="أقسام الأدمن">
+      <button type="button" data-tab="overview" aria-selected="true">نظرة عامة</button>
+      <button type="button" data-tab="tenants" aria-selected="false">المنشآت</button>
+      <button type="button" data-tab="users" aria-selected="false">المستخدمون والصلاحيات</button>
+      <button type="button" data-tab="experience" aria-selected="false">تجربة الرفع والناتج</button>
+      <button type="button" data-tab="audit" aria-selected="false">سجل النشاط</button>
+    </nav>
+
+    <section data-panel="overview">
+      <div id="kpis" class="kpis"></div>
+      <div class="grid2">
+        <article class="card"><h2>أحدث المنشآت</h2><div id="recentTenants"></div></article>
+        <article class="card"><h2>يحتاج انتباهك</h2><div id="attentionBox"></div></article>
+      </div>
+    </section>
+
+    <section data-panel="tenants" hidden>
+      <div class="section-head"><div><h2>إدارة المنشآت</h2><p>بحث وحالة اشتراك وباقة وفواتير وطلبات وتذكيرات وملفات وتقارير.</p></div>
+      <input id="tenantSearch" class="search" type="search" placeholder="ابحث باسم المنشأة أو المسؤول أو المدينة أو النشاط"></div>
+      <div id="tenantsBox" class="cards"></div>
+    </section>
+
+    <section data-panel="users" hidden>
+      <div class="section-head"><div><h2>المستخدمون والصلاحيات</h2><p>أدوار رسمية ومصفوفة قابلة للتبديل، وتخصيص إضافي لكل مستخدم.</p></div>
+      <input id="userSearch" class="search" type="search" placeholder="ابحث باسم المستخدم أو المنشأة أو الدور"></div>
+      <article class="card">
+        <h3>إنشاء مستخدم فريق</h3>
+        <form id="staffForm" class="form inline-form">
+          <label>الاسم<input name="displayName" required maxlength="80"></label>
+          <label>اسم المستخدم<input name="username" required maxlength="30" dir="ltr"></label>
+          <label>الدور<select name="roleKey" id="staffRole"></select></label>
+          <button class="btn btn-green" type="submit">إنشاء وإصدار كلمة مؤقتة</button>
+        </form>
+        <p class="hint">الكلمة المؤقتة تظهر مرة واحدة، ويُطلب تغييرها عند أول دخول للأدمن.</p>
+      </article>
+      <article class="card"><h3>مصفوفة صلاحيات الأدوار</h3><p class="hint">المالك يملك كل شيء دائمًا. تعديل أي دور يسري على مستخدميه ما لم توجد صلاحيات مخصصة للمستخدم.</p><div id="matrixBox" class="table-wrap"></div></article>
+      <div id="usersBox" class="cards"></div>
+    </section>
+
+    <section data-panel="experience" hidden>
+      <div class="section-head"><div><h2>تجربة كاملة: من الرفع للناتج النهائي</h2><p>مسار موجه يريك كيف نشتغل وكيف يصل العميل تقريره.</p></div></div>
+      <ol class="steps" id="flowSteps"></ol>
+      <div class="grid2">
+        <article class="card">
+          <h3>1–2) المنشأة والصلاحيات</h3>
+          <label class="field">اختر المنشأة<select id="flowTenant"></select></label>
+          <label class="field">دور مستخدم المنشأة<select id="flowRole"></select></label>
+          <div class="actions">
+            <button id="flowSeed" class="btn btn-gold btn-sm" type="button">إنشاء منشأة تجريبية ومستخدم</button>
+            <button id="flowGrant" class="btn btn-dark btn-sm" type="button">منح الدور والصلاحيات</button>
+          </div>
+          <div id="flowTenantInfo" class="mini"></div>
+        </article>
+        <article class="card">
+          <h3>3) رفع ملف المشروع</h3>
+          <div id="dropZone" class="drop" tabindex="0">
+            <b>اسحب ملفًا هنا أو اختره</b>
+            <span>Excel وCSV وصور وPower BI ‏(PBIX) وTableau ‏(TWBX) وPDF وZIP وJSON — حتى 25MB في تجربة الأدمن</span>
+            <input id="flowFile" type="file" accept=".xlsx,.xls,.csv,.png,.jpg,.jpeg,.webp,.gif,.pbix,.pbit,.twbx,.twb,.hyper,.pdf,.pptx,.docx,.zip,.json,.parquet">
+          </div>
+          <p id="flowError" class="error" role="alert" hidden></p>
+          <div id="flowPreview" class="mini"></div>
+        </article>
+      </div>
+      <article class="card">
+        <h3>4–5) المعاينة والناتج النهائي</h3>
+        <div id="flowAnalysis" class="mini"><p class="empty">ارفع ملفًا لتظهر معاينة التحليل هنا، ثم أصدر التقرير النهائي.</p></div>
+        <div class="actions">
+          <button id="flowReport" class="btn btn-green" type="button" disabled>إصدار تقرير نهائي وحفظه للعميل</button>
+          <button id="flowDownloadHtml" class="btn btn-dark" type="button" disabled>تنزيل التقرير HTML</button>
+          <button id="flowDownloadCsv" class="btn btn-dark" type="button" disabled>تنزيل الملخص CSV</button>
+          <button id="flowDownloadJson" class="btn btn-dark" type="button" disabled>تنزيل JSON</button>
+        </div>
+        <div id="flowResult" class="mini"></div>
+      </article>
+    </section>
+
+    <section data-panel="audit" hidden>
+      <div class="section-head"><div><h2>سجل نشاط الأدمن</h2><p>من فعل ماذا ومتى، محليًا في الوضع التجريبي وخادميًا عند الربط.</p></div></div>
+      <article class="card"><div id="auditBox"></div></article>
+    </section>
+  </section>
+</main>
+<div id="modal" class="modal" hidden><div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-head"><h2 id="modalTitle"></h2><button id="modalClose" class="btn btn-dark btn-sm" type="button">إغلاق</button></div>
+  <div id="modalBody"></div>
+</div></div>
+<footer><div class="wrap foot-in"><b>العالم الرقمي</b><span>أرقامك تفتح لك عالمك · صفحة أدمن رسمية</span><span><a href="../index.html">الرئيسية</a> · <a href="../operations.html">العمليات</a> · <a href="../app.html">دخول المنشأة</a></span></div></footer>
+<script src="../assets/vendor/xlsx-0.20.3.full.min.js"></script>
+<script src="admin-app.js"></script>
+<script src="../assets/pwa.js"></script>
 </body>
 </html>
