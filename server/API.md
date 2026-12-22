@@ -1,30 +1,86 @@
-# واجهة الخادم للمرحلة الجاية (Hostinger)
+# خادم العالم الرقمي على Hostinger (PHP/MySQL)
 
-الواجهات الحالية (`login.html` و`admin/` و`portal/`) تشتغل الحين بوضع تجريبي يحفظ في المتصفح. لما يجهز خادم Hostinger:
+الواجهات الحالية (`login.html` و`admin/` و`portal/`) تشتغل بوضع تجريبي يحفظ في
+المتصفح. الخادم في هذا المجلد جاهز للنشر: لما يتركّب على Hostinger ويتغيّر سطرا
+`assets/api.js` (انظر الخطوة 8) تشتغل نفس الشاشات على قاعدة البيانات الحقيقية.
 
-1. أنشئ قاعدة بيانات MySQL من لوحة Hostinger، وشغّل `server/schema.sql`.
-2. ارفع ملفات PHP للمسار `/api` (تُكتب في المرحلة الجاية وفق العقد تحت).
-3. في `assets/api.js` غيّر سطرين فقط:
+## ملفات الخادم
+
+| الملف | وين يروح على Hostinger |
+|---|---|
+| `server/schema.sql` | يُستورد في قاعدة MySQL من phpMyAdmin (لا يُرفع كملف للموقع) |
+| `server/api/index.php` | `public_html/api/index.php` (الموجّه: كل النقاط) |
+| `server/api/lib.php` | `public_html/api/lib.php` (اتصال PDO، جلسات، تحقق) |
+| `server/api/.htaccess` | `public_html/api/.htaccess` (يوجّه `/api/...` إلى index.php ويحمي config.php) |
+| `server/config.example.php` | يُنسخ باسم `public_html/api/config.php` وتُعبّأ قيمه (لا يُرفع للمستودع أبدًا) |
+| `server/setup.php` | `public_html/setup.php` مرة واحدة لإنشاء المالك، ثم يُحذف |
+
+## خطوات النشر خطوة بخطوة (بدون خبرة تقنية)
+
+1. **فعّل SSL أولًا:** من لوحة Hostinger ← SSL ← فعّل الشهادة المجانية لدومينك،
+   وفعّل «فرض HTTPS». كوكي الجلسة آمن (Secure) فلن يعمل الدخول على http.
+2. **أنشئ قاعدة بيانات MySQL:** اللوحة ← Databases ← MySQL Databases ← أنشئ قاعدة
+   ومستخدمًا لها بكلمة مرور قوية، واربط المستخدم بالقاعدة بكل الصلاحيات.
+   اكتب عندك: اسم القاعدة، اسم المستخدم، كلمة المرور (المضيف غالبًا `localhost`).
+3. **استورد الجداول:** من نفس الصفحة افتح phpMyAdmin للقاعدة الجديدة ← تبويب
+   Import ← اختر ملف `server/schema.sql` من جهازك ← Go. المفروض تظهر جداول مثل
+   `clients` و`packages` و`users`، وفي `packages` خمس باقات معتمدة.
+   إعادة الاستيراد آمنة: لا تحذف بيانات، لكنها ترجّع الباقات وأسعار الرصيد
+   للقيم المكتوبة في الملف.
+4. **جهّز ملف الإعدادات:** انسخ `config.example.php` وسمّ النسخة `config.php`،
+   وعبّي فيها اسم القاعدة والمستخدم وكلمة المرور، و`site_origin` بدومين موقعك
+   بالضبط (مثل `https://example.com` بدون شرطة أخيرة، وبـ www أو بدونها حسب
+   ما يفتح موقعك فعليًا). هذا الملف فيه كلمة مرور القاعدة: لا ترفعه إلى GitHub
+   ولا ترسله لأحد (وهو مستثنى في `server/.gitignore`).
+5. **ارفع ملفات الخادم:** من مدير الملفات في Hostinger افتح `public_html` وأنشئ
+   مجلدًا اسمه `api`، وارفع داخله: `index.php` و`lib.php` و`.htaccess` و`config.php`
+   (الأربعة داخل `api`). ثم ارفع `setup.php` إلى `public_html` نفسه (بجانب
+   `index.html`، ليس داخل `api`). تنبيه: بعض مديري الملفات يخفون `.htaccess`؛
+   فعّل «إظهار الملفات المخفية» وتأكد أنه موجود داخل `api`.
+6. **اختبر الخادم قبل أي شيء:** افتح في المتصفح `https://YOUR-DOMAIN/api/auth/status`
+   والمفروض يظهر `{"has_owner":false}`. إن ظهر خطأ 404 فغالبًا `.htaccess` ناقص
+   أو مجلد `api` في مكان غلط. وإن ظهرت رسالة عربية عن الإعدادات فراجع `config.php`.
+7. **أنشئ حساب المالك:** افتح `https://YOUR-DOMAIN/setup.php` وعبّي الاسم واسم
+   مستخدم إنجليزي وكلمة مرور قوية (10 أحرف على الأقل). بعد النجاح يحاول الملف
+   حذف نفسه؛ تأكد من مدير الملفات أنه اختفى، وإن بقي احذفه يدويًا فورًا.
+   بعدها افتح `auth/status` مرة ثانية والمفروض يصير `{"has_owner":true}`.
+8. **اربط الموقع بالخادم:** في `assets/api.js` غيّر سطرين فقط ثم انشر الموقع:
    ```js
    var MODE = "server";
    var BASE_URL = "https://YOUR-DOMAIN/api";
    ```
-   وكل الشاشات تشتغل على الخادم بدون أي تعديل ثاني.
+   بعدها سجّل دخول المالك من `login.html?as=owner`، وأنشئ أول عميل من مركز
+   التحكم واصدر له بيانات دخول، وجرّب دخوله من بوابة العملاء ورفع طلب.
+9. **نسخ احتياطي:** من phpMyAdmin ← Export صدّر القاعدة دوريًا واحفظ النسخة
+   خارج الاستضافة، وفعّل النسخ الاحتياطي التلقائي من لوحة Hostinger إن توفر.
 
-## قواعد الأمان على الخادم
+## قواعد الأمان المنفذة
 
-- كلمات المرور: `password_hash()` و`password_verify()`، وما تنحفظ ولا تنرجع كنص أبدًا. كلمة المرور المؤقتة للعميل تنرجع مرة وحدة وقت الإصدار.
-- الجلسة: توكن عشوائي 32 بايت في كوكي `HttpOnly; Secure; SameSite=Strict`، وفي قاعدة البيانات نحفظ `sha256` له فقط. تنتهي بعد 8 ساعات.
-- كل طلب للعميل يتقيد بـ `client_id` من الجلسة، وما يُقبل `client_id` من المتصفح أبدًا.
-- محاولات الدخول: 5 محاولات خاطئة لنفس اسم المستخدم أو IP خلال 10 دقائق توقف الدخول 10 دقائق.
-- الاستعلامات كلها `PDO` مع `prepare` (بدون دمج نصوص).
-- حدود الباقة تنحسب على الخادم من `usage_counts`، وما يُعتمد على المتصفح.
-- إنشاء المالك: سكربت `setup.php` يُشغَّل مرة وحدة ثم يُحذف.
-- CORS: يسمح فقط لدومين الموقع.
+- كلمات المرور: `password_hash()` و`password_verify()` فقط، ولا ترجع في أي رد
+  (لا `pass_hash` في `admin/all` ولا غيره). الكلمة المؤقتة للعميل ترجع مرة
+  واحدة وقت الإصدار وتُلزم العميل بالتغيير أول دخول.
+- الجلسة: توكن عشوائي 32 بايت في كوكي `HttpOnly; Secure; SameSite=Strict`،
+  وفي القاعدة يُحفظ `sha256` له فقط. تنتهي بعد 8 ساعات، وتُلغى عند الخروج
+  أو إيقاف الحساب أو إصدار كلمة مؤقتة جديدة.
+- كل طلب عميل يتقيد بـ `client_id` من الجلسة؛ أي `client_id` يرسله المتصفح
+  في نقاط العميل يُتجاهل.
+- قفل الدخول: 5 محاولات خاطئة لنفس اسم المستخدم أو نفس IP خلال 10 دقائق
+  توقف الدخول (429) حتى تخرج المحاولات من نافذة العشر دقائق.
+- الاستعلامات كلها PDO مع `prepare` وربط قيم، بدون دمج نصوص من المستخدم.
+- حدود الباقة تُحسب على الخادم من `usage_counts` داخل معاملة مقفولة الصف،
+  ويرفض الخادم التجاوز (طلبات، صيانة، رصيد تحليل يخصم حسب `credit_costs`).
+- CORS لدومين الموقع فقط من `site_origin` في الإعدادات، مع `credentials`،
+  وأي POST من دومين مختلف يُرفض.
+- الردود JSON، والخطأ `{ "error": "رسالة عربية" }` مع رمز HTTP مناسب
+  (400 مدخلات، 401 دخول، 403 صلاحية/حد باقة، 404 غير موجود، 409 تعارض،
+  429 قفل دخول، 501 غير مفعّل بعد).
+- تحقق من المدخلات والأطوال والتواريخ والقيم المسموحة، وروابط تقارير
+  العملاء https فقط، وإجمالي الفاتورة يُحسب على الخادم.
+- إنشاء المالك من `setup.php` مرة واحدة فقط (يرفض إن وجد مالك) ثم يحذف نفسه.
 
 ## نقاط الواجهة
 
-كل الردود JSON. الخطأ: `{ "error": "رسالة عربية" }` مع رمز HTTP مناسب.
+المسارات نسبة إلى `BASE_URL` المنتهي بـ `/api`.
 
 | الطريقة | المسار | من | المدخلات | المخرجات |
 |---|---|---|---|---|
@@ -32,27 +88,85 @@
 | POST | `/auth/login` | الكل | `{ username, password, role }` | `{ session: { uid, role, name, username, client_id, must_change } }` + كوكي الجلسة |
 | POST | `/auth/logout` | مسجل | — | `{ ok: true }` |
 | POST | `/auth/password` | مسجل | `{ old, new }` (old اختياري لما `must_change`) | `{ ok: true }` |
-| GET | `/admin/all` | المالك | — | `{ users, packages, clients, projects, requests, reports, invoices, usage, log }` بدون `pass_hash` |
-| POST | `/admin/save` | المالك | `{ entity, data }` | السجل بعد الحفظ |
-| POST | `/admin/remove` | المالك | `{ entity, id }` | `{ ok: true }` |
+| GET | `/admin/all` | المالك | — | `{ users, packages, clients, projects, requests, reports, invoices, usage, log }` بدون `pass_hash`، ومعها `rents` و`costs` لشاشة المالك الحالية |
+| POST | `/admin/save` | المالك | `{ entity, data }` | السجل بعد الحفظ بنفس شكل الوضع التجريبي |
+| POST | `/admin/remove` | المالك | `{ entity, id }` | `{ ok: true }` (409 إن فيه بيانات مرتبطة) |
 | POST | `/admin/issue-login` | المالك | `{ client_id, username }` | `{ username, password }` مرة وحدة |
 | POST | `/admin/user-active` | المالك | `{ client_id, active }` | `{ ok: true }` |
-| POST | `/requests/reply` | المالك أو العميل صاحب الطلب | `{ id, text, status? }` | الطلب مع رسائله |
-| GET | `/client/mine` | العميل | — | `{ client, package, projects, requests, reports, invoices, usage }` |
-| POST | `/client/request` | العميل | `{ title, type, priority, text }` | الطلب الجديد (يرفض لو تعدى حد الباقة) |
-| GET | `/client/limits` | العميل | — | `{ pkg, company, limits: { credits, maint }, used: { credits, maint } }` |
-| POST | `/client/usage` | العميل | `{ action }` واحد من `manual` أو `file` أو `ai`، أو `{ tool: "maint" }` | `{ used, limit }`: الخادم يخصم `credit_costs.cost` ويرفض لو الرصيد ما يكفي |
+| POST | `/requests/reply` | المالك أو العميل صاحب الطلب | `{ id, text, status? }` | الطلب مع رسائله مرتبة بالوقت |
+| GET | `/client/mine` | العميل | — | `{ client, package, projects, requests, reports, invoices, usage }` و`usage` كائن `{credits, maint, requests}` لشهر اليوم |
+| POST | `/client/request` | العميل | `{ title, type, priority, text }` | الطلب الجديد (201)، ويرفض 403 لو تعدى حد الباقة |
+| GET | `/client/limits` | العميل | — | `{ pkg, company, limits: { credits, maint, requests }, used: { credits, maint, requests } }` و`null` في الحد يعني بدون حد |
+| POST | `/client/usage` | العميل | `{ action }` واحد من `manual` أو `file` أو `ai`، أو `{ tool: "maint" }` | `{ used, limit, tool, action, cost }`: الخادم يخصم `credit_costs.cost` ويرفض 403 لو الرصيد ما يكفي |
 | GET | `/public/costs` | الكل | — | `{ manual, file, ai }` |
-| GET | `/public/rents` | الكل | — | قائمة `rents` |
-| GET | `/public/geocode?code=RRRD2929` | الكل | — | `{ lat, lng }`: الخادم يطلب `apina.address.gov.sa/NationalAddress/GeoCodeByShortAddress` بمفتاح سبل المحفوظ في الخادم. حد 30 طلب/ساعة لكل IP |
+| GET | `/public/rents` | الكل | — | قائمة أسعار الإيجار مباشرة (مصفوفة) كما تتوقعها `DA.rents()` |
 | POST | `/admin/costs` | المالك | `{ manual, file, ai }` | الأسعار بعد الحفظ |
-| POST | `/client/ai` | العميل | `{ tool, rows }` | تحليل بالذكاء الاصطناعي (المرحلة الجاية). مفتاح نموذج الذكاء الاصطناعي ينحفظ في الخادم فقط، وما يوصل للمتصفح أبدًا |
+| GET | `/public/geocode?code=RRRD2929` | الكل | — | **غير مفعّل بعد: 501** برسالة عربية (يحتاج مفتاح سبل في الخادم وحد 30 طلب/ساعة لكل IP عند تفعيله) |
+| POST | `/client/ai` | العميل | `{ tool, rows }` | **غير مفعّل بعد: 501** برسالة عربية (مفتاح نموذج الذكاء الاصطناعي يُحفظ في الخادم فقط عند تفعيله، ولا يصل للمتصفح أبدًا) |
 
-`entity` واحد من: `clients`، `packages`، `projects`، `requests`، `reports`، `invoices`، `rents`.
+`entity` واحد من: `clients`، `packages`، `projects`، `requests`، `reports`،
+`invoices`، `rents`.
 
 ## شكل البيانات
 
-نفس الحقول المستخدمة في `assets/api.js` (الوضع التجريبي)، ويطابقها `schema.sql`:
-- `requests.messages` = صفوف `request_messages` مرتبة بالوقت.
-- `projects.stages` = JSON: `[{ name, done, date }]`.
-- `packages.limits` = `{ credits, maint, requests }` و`null` يعني بدون حد. `credits` رصيد تحليل مشترك، وكل استخدام يخصم حسب `credit_costs`.
+نفس حقول `assets/api.js` في الوضع التجريبي، والخادم يحوّل أعمدة القاعدة لها:
+
+- `requests.messages` = `[{ from, text, at }]` مرتبة بالوقت (`at` بالمللي ثانية)،
+  ومعها مرادفات `sender/body` و`created_at/updated_at` لمن يحتاجها.
+- `clients.start/end` من `start_date/end_date` (ويرجع الاسمين)، وفيها
+  `activity` و`contact_name` الاختياريان.
+- `projects.start/due` و`projects.stages` = `[{ name, done, date }]`.
+- `reports.date` من `published`، و`invoices.desc` من `description` (ويرجع الاسمين).
+- `packages.limits` = `{ credits, maint, requests }` و`null` يعني بدون حد.
+  `credits` رصيد تحليل مشترك، وكل استخدام يخصم حسب `credit_costs`.
+- الباقات المعتمدة في `schema.sql`: التجربة المجانية 0 مرة واحدة (4/3/1)،
+  الانطلاقة 2,990 مرة واحدة (30/20/5)، المتابعة الشهرية 790 شهريًا (30/20/5)،
+  النمو 5,990 مرة واحدة (150/100/20)، المتكامل بعرض سعر شهريًا وبدون حدود.
+  الأسعار قبل الضريبة.
+
+## ما يحتاجه ربط app.html والأدوات بالخادم لاحقًا
+
+شاشات الدخول والمالك والبوابة تعمل بتغيير سطري `api.js` فقط. أما أدوات
+الصفحة الرئيسية و`app.html` ففيها أجزاء متزامنة من الوضع التجريبي تحتاج
+تعديلًا صغيرًا عند الربط، ولم تُعدّل في هذه المرحلة:
+
+- `DA.portalLimits()` متزامنة وتقرأ المتصفح؛ في وضع الخادم تحتاج نسخة
+  غير متزامنة تجلب `GET /client/limits` (وتحوّل `null` إلى «بدون حد»)،
+  وعند كل استخدام ترسل `POST /client/usage` بدل تعديل نسخة المتصفح،
+  وتعرض رسالة الرفض العربية عند تجاوز الحد.
+- `DA.costs()` و`DA.freeCredits()` متزامنتان؛ في وضع الخادم تُجلب الأسعار
+  من `GET /public/costs` مرة عند تحميل الصفحة وتُحفظ في الذاكرة.
+- `DA.rents()` تعمل على الخادم كما هي، لكنها ترجع أسعار المالك فقط؛ دمجها
+  مع `data/rents.json` المنشورة يبقى قرارًا عند الربط (إما يستمر الدمج في
+  المتصفح أو تُستورد المنشورة إلى جدول `rents`).
+- `DA.geocodeShort()` وزر التحليل بالذكاء الاصطناعي سيعرضان رسالة 501
+  العربية حتى تُفعّل النقطتان بمفاتيحهما في الخادم.
+- جلسة المتصفح المحفوظة تنتهي بعد 8 ساعات مثل كوكي الخادم؛ عند انتهاء
+  كوكي الخادم قبلها ترجع النقاط 401 وتحتاج الشاشات تحويلًا لصفحة الدخول.
+
+## بوابة الدفع: خطوة لاحقة (غير منفذة)
+
+لا دفع إلكتروني في هذه المرحلة، ولا تُحفظ بيانات بطاقات عندنا أبدًا.
+عند التفعيل يُختار مزود سعودي واحد (Moyasar أو Tap أو HyperPay) ويُربط كالتالي:
+
+1. حساب تاجر عند المزود ومفاتيحه السرية في `config.php` على الخادم فقط.
+2. نقطة إنشاء عملية دفع للفاتورة/الاشتراك ترجع رابط صفحة دفع المزود،
+   ويُسجَّل صف `payments` بحالة `pending` ومرجع العملية.
+3. Webhook من المزود على الخادم يتحقق من التوقيع، ثم يحدّث `payments`
+   إلى `paid/failed` والفاتورة إلى «مدفوعة» والاشتراك إلى `active`
+   بفترة جديدة. التأكيد من الـ Webhook فقط، لا من رجوع المتصفح.
+4. التجديد التلقائي للمتابعة الشهرية عبر اشتراكات المزود أو دفعات مجدولة،
+   مع فواتير ضريبية وإشعارات قبل الخصم وإلغاء من البوابة.
+
+الجداول جاهزة من الآن: `subscriptions` و`payments` في `schema.sql`.
+
+## نقاط مقترحة للمرحلة الجاية (الجداول جاهزة، النقاط غير منفذة)
+
+- الاشتراكات: `GET /client/subscription`، `POST /admin/subscriptions/save`
+  (تفعيل/إيقاف/تمديد فترة)، وربط حالة العميل وباقته بالاشتراك النشط بدل
+  التعديل اليدوي، وتنبيه قبل انتهاء الفترة.
+- تذكيرات الانتهاء: `GET/POST /client/reminders`، `POST /client/reminders/done`،
+  `POST /admin/reminders/save`، ومهمة مجدولة (Cron في Hostinger) ترسل
+  التنبيه قبل `lead_days` من `due_date` (بريد/واتساب حسب المتاح).
+- متابعة الجهات الحكومية: `GET /public/gov-items` لقرارات وأخبار الجهات
+  المنشورة في الموقع، و`POST /admin/gov-items/save` لإدارتها من مركز التحكم.
