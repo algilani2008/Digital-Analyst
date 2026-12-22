@@ -53,6 +53,10 @@ $routes = array(
     'POST client/request' => 'da_h_client_request',
     'GET client/limits' => 'da_h_client_limits',
     'POST client/usage' => 'da_h_client_usage',
+    'POST client/files' => 'da_h_client_file_upload',
+    'GET client/files' => 'da_h_client_files',
+    'GET client/files/download' => 'da_h_client_file_download',
+    'POST client/files/delete' => 'da_h_client_file_delete',
     'GET public/costs' => 'da_h_public_costs',
     'GET public/rents' => 'da_h_public_rents',
     'POST admin/costs' => 'da_h_admin_costs',
@@ -206,7 +210,7 @@ function da_h_password($pdo) {
 /* ---------- المالك ---------- */
 
 function da_h_admin_all($pdo) {
-    da_require_owner($pdo);
+    da_require_permission($pdo, 'users.view');
     $users = array();
     foreach (da_all_rows($pdo,
         'SELECT id, username, name, role, client_id, must_change, active, last_login, created_at
@@ -331,7 +335,7 @@ function da_entity_columns($pdo, $entity, $data) {
         }
         $maint = da_num($limits, 'maint', false, 0, 100000);
         $reqs = da_num($limits, 'requests', false, 0, 100000);
-        return array(
+        $cols = array(
             'name' => da_str($data, 'name', 40, true),
             'price' => da_num($data, 'price', false, 0, 1000000),
             'period' => da_enum($period, array('monthly', 'once'), 'فترة الباقة'),
@@ -340,6 +344,18 @@ function da_entity_columns($pdo, $entity, $data) {
             'lim_requests' => $reqs === null ? null : (int) floor($reqs),
             'features' => json_encode($features, JSON_UNESCAPED_UNICODE),
         );
+        /* حدود الملفات تُحفظ فقط إن أُرسلت صراحة ووُجدت أعمدتها، حتى لا
+           تمسح شاشة مالك قديمة حدودًا لا تعرفها بتحويلها إلى NULL */
+        $fileLimitCols = array('file_mb' => 'lim_file_mb',
+            'files_total_mb' => 'lim_files_total_mb', 'file_count' => 'lim_file_count');
+        foreach ($fileLimitCols as $key => $col) {
+            if (array_key_exists($key, $limits)
+                && da_has_column($pdo, 'packages', $col)) {
+                $v = da_num($limits, $key, false, 0, 1000000);
+                $cols[$col] = $v === null ? null : (int) floor($v);
+            }
+        }
+        return $cols;
     }
     if ($entity === 'projects') {
         $clientId = da_str($data, 'client_id', 36, true);
@@ -473,12 +489,20 @@ function da_fetch_entity($pdo, $entity, $id) {
     return da_map_rent($row);
 }
 
+function da_entity_permission($entity) {
+    $map = array('clients' => 'tenants.manage', 'packages' => 'plans.manage',
+        'invoices' => 'billing.manage', 'reports' => 'reports.manage',
+        'requests' => 'support.manage', 'projects' => 'tenants.manage',
+        'rents' => 'settings.manage');
+    return isset($map[$entity]) ? $map[$entity] : 'settings.manage';
+}
+
 function da_h_admin_save($pdo) {
-    $owner = da_require_owner($pdo);
     $body = da_body();
     $entity = da_str($body, 'entity', 20, true);
     $tables = da_entity_tables();
     if (!isset($tables[$entity])) da_error('نوع غير معروف.', 400);
+    $owner = da_require_permission($pdo, da_entity_permission($entity));
     if (!isset($body['data']) || !is_array($body['data'])) da_error('بيانات الحفظ ناقصة.', 400);
     $data = $body['data'];
     $cols = da_entity_columns($pdo, $entity, $data);
@@ -559,11 +583,11 @@ function da_h_admin_save($pdo) {
 }
 
 function da_h_admin_remove($pdo) {
-    $owner = da_require_owner($pdo);
     $body = da_body();
     $entity = da_str($body, 'entity', 20, true);
     $tables = da_entity_tables();
     if (!isset($tables[$entity])) da_error('نوع غير معروف.', 400);
+    $owner = da_require_permission($pdo, da_entity_permission($entity));
     $id = da_str($body, 'id', 36, true);
     try {
         $st = da_q($pdo, 'DELETE FROM ' . $tables[$entity] . ' WHERE id = ?', array($id));
@@ -576,7 +600,7 @@ function da_h_admin_remove($pdo) {
 }
 
 function da_h_issue_login($pdo) {
-    $owner = da_require_owner($pdo);
+    $owner = da_require_permission($pdo, 'users.manage');
     $body = da_body();
     $clientId = da_str($body, 'client_id', 36, true);
     $username = da_username(isset($body['username']) ? $body['username'] : '');
@@ -614,7 +638,7 @@ function da_h_issue_login($pdo) {
 }
 
 function da_h_user_active($pdo) {
-    $owner = da_require_owner($pdo);
+    $owner = da_require_permission($pdo, 'users.manage');
     $body = da_body();
     $clientId = da_str($body, 'client_id', 36, true);
     $active = da_bool($body, 'active', true);
@@ -627,7 +651,7 @@ function da_h_user_active($pdo) {
 }
 
 function da_h_admin_costs($pdo) {
-    $owner = da_require_owner($pdo);
+    $owner = da_require_permission($pdo, 'settings.manage');
     $body = da_body();
     $changed = 0;
     foreach (array('manual', 'file', 'ai') as $action) {
@@ -661,19 +685,21 @@ function da_h_reply($pdo) {
         $pdo->beginTransaction();
         $request = da_one($pdo, 'SELECT * FROM requests WHERE id = ? FOR UPDATE', array($id));
         /* العميل يرد على طلبه فقط، وclient_id من الجلسة لا من المتصفح */
-        if ($request === null
-            || ($user['role'] === 'client' && $request['client_id'] !== $user['client_id'])) {
+        $isClientOwner = $user['role'] === 'client' && !empty($user['client_id'])
+            && $request !== null && $request['client_id'] === $user['client_id'];
+        $isStaff = !$isClientOwner && da_has_permission($pdo, $user, 'support.manage');
+        if ($request === null || (!$isClientOwner && !$isStaff)) {
             $pdo->rollBack();
             da_error('الطلب غير موجود.', 404);
         }
         if ($text !== '') {
             da_q($pdo, 'INSERT INTO request_messages (request_id, sender, body) VALUES (?, ?, ?)',
-                array($id, $user['role'] === 'owner' ? 'owner' : 'client', $text));
+                array($id, $isStaff ? 'owner' : 'client', $text));
         }
         $newStatus = $request['status'];
-        if ($user['role'] === 'owner' && $status !== '') {
+        if ($isStaff && $status !== '') {
             $newStatus = $status;
-        } elseif ($user['role'] === 'client' && $request['status'] === 'بانتظار العميل' && $text !== '') {
+        } elseif ($isClientOwner && $request['status'] === 'بانتظار العميل' && $text !== '') {
             $newStatus = 'قيد التنفيذ';
         }
         da_q($pdo, 'UPDATE requests SET status = ?, updated_at = NOW() WHERE id = ?',
@@ -779,6 +805,9 @@ function da_h_client_limits($pdo) {
         /* null في الحد يعني بدون حد (JSON لا يعرف Infinity) */
         'limits' => $mapped['limits'],
         'used' => da_usage_current($pdo, $client['id']),
+        /* استخدام ملفات المشاريع إن هُيئ جدولها (schema.sql الأخير) */
+        'files' => da_has_column($pdo, 'project_files', 'id')
+            ? da_files_usage($pdo, $client['id']) : null,
     ), 200);
 }
 
@@ -972,4 +1001,377 @@ function da_h_token_confirm($pdo) {
         $row['purpose'] === 'activate' ? 'فعّل حسابه برمز التفعيل' : 'استرجع كلمة المرور برمز',
         $row['user_id']);
     da_json(array('ok' => true, 'purpose' => $row['purpose']), 200);
+}
+
+/* ---------- ملفات مشاريع العملاء ----------
+   الرفع للعميل فقط وclient_id من جلسته حصرًا (أي client_id مرسل يُتجاهل).
+   المالك يقرأ وينزّل ويحذف ملفات العملاء لعمله عليها، ولا يرفع باسم عميل.
+   CSRF وsite_origin وmust_change مفروضة مركزيًا أعلى هذا الملف على كل
+   النقاط، وحد المعدل والتدقيق داخل كل معالج. تحليل يرسله العميل
+   (analysis) غير موثوق فيُتجاهل ولا يُخزَّن؛ عمود analysis لتحليل
+   يُعاد حسابه على الخادم لاحقًا. */
+
+function da_require_files_schema($pdo) {
+    if (!da_has_column($pdo, 'project_files', 'id')
+        || !da_has_column($pdo, 'packages', 'lim_file_mb')) {
+        da_error('الخادم غير مهيأ لملفات المشاريع بعد: حدّث قاعدة البيانات بملف schema.sql الأخير.', 503);
+    }
+}
+
+function da_file_uuid_param($value, $label) {
+    $v = is_string($value) ? trim($value) : '';
+    if (!preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/', $v)) {
+        da_error($label . ' غير صحيح.', 400);
+    }
+    return strtolower($v);
+}
+
+/* يفحص حدود الباقة على حجم/عدد/إجمالي؛ يرجع رسالة رفض أو null */
+function da_file_limit_error($limits, $usage, $sizeBytes) {
+    $mb = 1024 * 1024;
+    if ($limits['file_mb'] !== null && $sizeBytes > $limits['file_mb'] * $mb) {
+        return array('حجم الملف أكبر من حد باقتك (' . $limits['file_mb'] . ' ميجابايت للملف الواحد).', 413);
+    }
+    if ($limits['file_count'] !== null && $usage['count'] >= $limits['file_count']) {
+        return array('وصلت حد عدد الملفات في باقتك (' . $limits['file_count'] . ' ملف). احذف ملفًا قديمًا أو تواصل معنا للترقية.', 403);
+    }
+    if ($limits['files_total_mb'] !== null
+        && $usage['total_bytes'] + $sizeBytes > $limits['files_total_mb'] * $mb) {
+        return array('إجمالي حجم ملفاتك بيعدّي حد باقتك (' . $limits['files_total_mb'] . ' ميجابايت). احذف ملفًا قديمًا أو تواصل معنا للترقية.', 403);
+    }
+    return null;
+}
+
+function da_h_client_file_upload($pdo) {
+    $user = da_require_client($pdo);
+    da_rate_limit($pdo, 'client_file_upload', 30, 3600, $user['id']);
+    da_require_files_schema($pdo);
+
+    if (!isset($_FILES['file']) || !is_array($_FILES['file'])
+        || !isset($_FILES['file']['error']) || is_array($_FILES['file']['error'])) {
+        da_error('ما وصل ملف. اختر ملفًا وجرّب مرة ثانية.', 400);
+    }
+    $upload = $_FILES['file'];
+    $error = (int) $upload['error'];
+    if ($error !== UPLOAD_ERR_OK) {
+        if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
+            da_error('حجم الملف أكبر من حد الخادم. قلّل حجمه أو تواصل معنا.', 413);
+        }
+        if ($error === UPLOAD_ERR_PARTIAL) {
+            da_error('ما اكتمل رفع الملف. جرّب مرة ثانية.', 400);
+        }
+        if ($error === UPLOAD_ERR_NO_FILE) {
+            da_error('ما وصل ملف. اختر ملفًا وجرّب مرة ثانية.', 400);
+        }
+        da_error('تعذر استقبال الملف على الخادم. جرّب بعد قليل.', 503);
+    }
+    $tmpPath = isset($upload['tmp_name']) ? (string) $upload['tmp_name'] : '';
+    if ($tmpPath === '' || !is_uploaded_file($tmpPath)) {
+        da_error('ما وصل ملف صحيح. جرّب مرة ثانية.', 400);
+    }
+    /* الحجم الفعلي من القرص، لا من $_FILES ولا من العميل */
+    $size = filesize($tmpPath);
+    if ($size === false || $size <= 0) da_error('الملف فارغ.', 400);
+
+    list($originalName, $ext) = da_original_filename(
+        isset($upload['name']) ? (string) $upload['name'] : '');
+    $types = da_file_types();
+    $kind = isset($_POST['kind']) && is_string($_POST['kind']) ? trim($_POST['kind']) : '';
+    if ($kind === '') {
+        $kind = $types[$ext]['kind'];
+    } else {
+        da_enum($kind, da_file_kinds(), 'نوع الملف');
+    }
+    /* $_POST['analysis'] يُتجاهل عمدًا: تحليل العميل غير موثوق ولا يُخزَّن */
+
+    $projectId = null;
+    if (isset($_POST['project_id']) && is_string($_POST['project_id'])
+        && trim($_POST['project_id']) !== '') {
+        $projectId = da_file_uuid_param($_POST['project_id'], 'معرّف المشروع');
+        $project = da_one($pdo,
+            'SELECT id FROM projects WHERE id = ? AND client_id = ?',
+            array($projectId, $user['client_id']));
+        if ($project === null) da_error('المشروع غير موجود.', 404);
+    }
+
+    list($client, $package) = da_client_and_package($pdo, $user['client_id']);
+    da_require_active_client($client);
+    $limits = da_file_limits($package);
+    $limitError = da_file_limit_error($limits, da_files_usage($pdo, $client['id']), $size);
+    if ($limitError !== null) da_error($limitError[0], $limitError[1]);
+
+    $mime = da_validate_uploaded_file($tmpPath, $ext, $size);
+    $sha256 = hash_file('sha256', $tmpPath);
+    if ($sha256 === false) da_error('تعذر فحص الملف. جرّب مرة ثانية.', 500);
+
+    $dir = da_storage_dir();
+    $storedName = '';
+    $destPath = '';
+    for ($i = 0; $i < 5; $i++) {
+        $storedName = bin2hex(random_bytes(32)) . '.' . $ext;
+        $destPath = $dir . '/' . $storedName;
+        if (!file_exists($destPath)) break;
+        $storedName = '';
+    }
+    if ($storedName === '' || !move_uploaded_file($tmpPath, $destPath)) {
+        da_error('تعذر حفظ الملف على الخادم. جرّب بعد قليل.', 503);
+    }
+    @chmod($destPath, 0640);
+
+    $fileId = da_uuid();
+    try {
+        $pdo->beginTransaction();
+        /* قفل صف العميل: فحص الحدود الحاسم داخل المعاملة حتى لا يتجاوز
+           رفعان متزامنان حد العدد أو الإجمالي */
+        $locked = da_one($pdo, 'SELECT * FROM clients WHERE id = ? FOR UPDATE',
+            array($user['client_id']));
+        if ($locked === null) {
+            $pdo->rollBack();
+            @unlink($destPath);
+            da_error('ما لقينا حسابك.', 404);
+        }
+        if ($locked['status'] !== 'active') {
+            $pdo->rollBack();
+            @unlink($destPath);
+            da_require_active_client($locked);
+        }
+        $lockedPackage = da_one($pdo, 'SELECT * FROM packages WHERE id = ?',
+            array($locked['package_id']));
+        if ($lockedPackage === null) {
+            $pdo->rollBack();
+            @unlink($destPath);
+            da_error('باقة حسابك غير موجودة. تواصل مع العالم الرقمي.', 500);
+        }
+        $limits = da_file_limits($lockedPackage);
+        $limitError = da_file_limit_error($limits,
+            da_files_usage($pdo, $locked['id']), $size);
+        if ($limitError !== null) {
+            $pdo->rollBack();
+            @unlink($destPath);
+            da_error($limitError[0], $limitError[1]);
+        }
+        da_q($pdo,
+            'INSERT INTO project_files
+               (id, client_id, project_id, original_name, stored_name, mime,
+                size_bytes, sha256, kind, analysis, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)',
+            array($fileId, $locked['id'], $projectId, $originalName, $storedName,
+                $mime, $size, $sha256, $kind, $user['id']));
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        /* لا ملف يتيم على القرص عند فشل قاعدة البيانات */
+        @unlink($destPath);
+        da_error('تعذر حفظ بيانات الملف. جرّب مرة ثانية.', 500);
+    }
+    da_log($pdo, $user['name'],
+        'رفع ملف مشروع: ' . $originalName . ' (' . $size . ' بايت)', $user['id']);
+    $row = da_one($pdo, 'SELECT * FROM project_files WHERE id = ?', array($fileId));
+    da_json(array(
+        'file' => da_map_project_file($row, false),
+        'usage' => da_files_usage($pdo, $user['client_id']),
+        'limits' => $limits,
+    ), 201);
+}
+
+function da_h_client_files($pdo) {
+    $user = da_require_user($pdo);
+    da_rate_limit($pdo, 'client_files_list', 120, 60, $user['id']);
+    da_require_files_schema($pdo);
+
+    /* العميل ملفاته فقط من الجلسة؛ الفريق بصلاحية files.download الكل أو عميل يحدده */
+    $scopeClientId = null;
+    if ($user['role'] === 'client' && !empty($user['client_id'])) {
+        if (empty($user['client_id'])) da_error('سجّل دخول كعميل.', 403);
+        $scopeClientId = $user['client_id'];
+    } elseif (!da_has_permission($pdo, $user, 'files.download')) {
+        da_error('دورك الحالي لا يملك صلاحية عرض ملفات العملاء.', 403);
+    } elseif (isset($_GET['client_id']) && is_string($_GET['client_id'])
+        && trim($_GET['client_id']) !== '') {
+        $scopeClientId = da_file_uuid_param($_GET['client_id'], 'معرّف العميل');
+        if (da_one($pdo, 'SELECT id FROM clients WHERE id = ?',
+                array($scopeClientId)) === null) {
+            da_error('العميل غير موجود.', 404);
+        }
+    }
+
+    $where = array();
+    $params = array();
+    if ($scopeClientId !== null) {
+        $where[] = 'client_id = ?';
+        $params[] = $scopeClientId;
+    }
+    $q = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
+    if ($q !== '') {
+        if (da_len($q) > 100) da_error('نص البحث طويل.', 400);
+        $escaped = str_replace(array('\\', '%', '_'), array('\\\\', '\\%', '\\_'), $q);
+        $where[] = "original_name LIKE ? ESCAPE '\\\\'";
+        $params[] = '%' . $escaped . '%';
+    }
+    $kind = isset($_GET['kind']) && is_string($_GET['kind']) ? trim($_GET['kind']) : '';
+    if ($kind !== '') {
+        da_enum($kind, da_file_kinds(), 'نوع الملف');
+        $where[] = 'kind = ?';
+        $params[] = $kind;
+    }
+    if (isset($_GET['project_id']) && is_string($_GET['project_id'])
+        && trim($_GET['project_id']) !== '') {
+        $where[] = 'project_id = ?';
+        $params[] = da_file_uuid_param($_GET['project_id'], 'معرّف المشروع');
+    }
+    $whereSql = $where === array() ? '' : ' WHERE ' . implode(' AND ', $where);
+
+    $page = isset($_GET['page']) && is_numeric($_GET['page']) ? (int) $_GET['page'] : 1;
+    $perPage = isset($_GET['per_page']) && is_numeric($_GET['per_page'])
+        ? (int) $_GET['per_page'] : 20;
+    if ($page < 1) $page = 1;
+    if ($perPage < 1) $perPage = 20;
+    if ($perPage > 100) $perPage = 100;
+    $offset = ($page - 1) * $perPage;
+
+    $countRow = da_one($pdo,
+        'SELECT COUNT(*) AS n FROM project_files' . $whereSql, $params);
+    $total = $countRow === null ? 0 : (int) $countRow['n'];
+    /* LIMIT/OFFSET أعداد صحيحة مُتحقق منها ومُدمجة، لأن ربطها كنصوص مع
+       PDO native prepares يرفضه MySQL */
+    $rows = da_all_rows($pdo,
+        'SELECT * FROM project_files' . $whereSql
+        . ' ORDER BY created_at DESC, id DESC LIMIT ' . $perPage . ' OFFSET ' . $offset,
+        $params);
+    $files = array();
+    foreach ($rows as $r) {
+        $files[] = da_map_project_file($r, $user['role'] === 'owner');
+    }
+
+    $usage = null;
+    $limits = null;
+    if ($scopeClientId !== null) {
+        list($scopeClient, $scopePackage) = da_client_and_package($pdo, $scopeClientId);
+        $usage = da_files_usage($pdo, $scopeClientId);
+        $limits = da_file_limits($scopePackage);
+    }
+    da_json(array(
+        'files' => $files,
+        'total' => $total,
+        'page' => $page,
+        'per_page' => $perPage,
+        'usage' => $usage,
+        'limits' => $limits,
+    ), 200);
+}
+
+/* سجل ملف بصلاحية الطالب: العميل ملفه فقط (غيره 404 بلا كشف وجود)، المالك أي ملف */
+function da_fetch_owned_file($pdo, $user, $id) {
+    $row = da_one($pdo, 'SELECT * FROM project_files WHERE id = ?', array($id));
+    $isClientOwner = $user['role'] === 'client' && !empty($user['client_id'])
+        && $row !== null && $row['client_id'] === $user['client_id'];
+    $isStaff = da_has_permission($pdo, $user, 'files.download')
+        || da_has_permission($pdo, $user, 'files.delete');
+    if ($row === null || (!$isClientOwner && !$isStaff)) {
+        da_error('الملف غير موجود.', 404);
+    }
+    return $row;
+}
+
+/* مسار الملف على القرص بعد التحقق أن stored_name عشوائي آمن وداخل مجلد التخزين */
+function da_project_file_path($row) {
+    $stored = (string) $row['stored_name'];
+    if (!preg_match('/^[a-f0-9]{64}\.[a-z0-9]{2,7}$/', $stored)) {
+        da_error('تعذر الوصول للملف. تواصل مع العالم الرقمي.', 500);
+    }
+    $dir = da_storage_dir();
+    $path = $dir . '/' . $stored;
+    $real = realpath($path);
+    if ($real === false || dirname($real) !== $dir || !is_file($real)) {
+        da_error('الملف غير موجود على الخادم. تواصل مع العالم الرقمي.', 404);
+    }
+    return $real;
+}
+
+function da_h_client_file_download($pdo) {
+    $user = da_require_user($pdo);
+    if (!($user['role'] === 'client' && !empty($user['client_id']))
+        && !da_has_permission($pdo, $user, 'files.download')) {
+        da_error('دورك الحالي لا يملك صلاحية تنزيل الملفات.', 403);
+    }
+    da_rate_limit($pdo, 'client_file_download', 120, 3600, $user['id']);
+    da_require_files_schema($pdo);
+    $id = da_file_uuid_param(
+        isset($_GET['id']) && is_string($_GET['id']) ? $_GET['id'] : '', 'معرّف الملف');
+    $row = da_fetch_owned_file($pdo, $user, $id);
+    $path = da_project_file_path($row);
+    $size = filesize($path);
+    if ($size === false) da_error('تعذر قراءة الملف. جرّب بعد قليل.', 500);
+
+    /* نوع المحتوى من القائمة البيضاء بالامتداد المخزن، لا من العميل ولا القاعدة */
+    $dot = strrpos((string) $row['stored_name'], '.');
+    $ext = $dot === false ? '' : substr((string) $row['stored_name'], $dot + 1);
+    $types = da_file_types();
+    $contentType = isset($types[$ext]) ? $types[$ext]['type'] : 'application/octet-stream';
+
+    /* اسم تنزيل آمن: بديل ASCII + filename* بترميز UTF-8 للعربي */
+    $original = (string) $row['original_name'];
+    $ascii = preg_replace('/[^A-Za-z0-9._-]+/', '_', $original);
+    if ($ascii === '' || $ascii === '.' || $ascii === '..') $ascii = 'file.' . $ext;
+    da_log($pdo, $user['name'], 'نزّل ملف مشروع: ' . $original, $user['id']);
+
+    http_response_code(200);
+    header('Content-Type: ' . $contentType);
+    header('Content-Disposition: attachment; filename="' . $ascii
+        . '"; filename*=UTF-8\'\'' . rawurlencode($original));
+    header('Content-Length: ' . $size);
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Security-Policy: sandbox');
+    header('Cache-Control: private, no-store');
+    header('Referrer-Policy: no-referrer');
+    readfile($path);
+    exit;
+}
+
+function da_h_client_file_delete($pdo) {
+    $user = da_require_user($pdo);
+    if (!($user['role'] === 'client' && !empty($user['client_id']))
+        && !da_has_permission($pdo, $user, 'files.delete')) {
+        da_error('دورك الحالي لا يملك صلاحية حذف الملفات.', 403);
+    }
+    da_rate_limit($pdo, 'client_file_delete', 60, 3600, $user['id']);
+    da_require_files_schema($pdo);
+    /* JSON مثل بقية النقاط، أو حقل نموذج id عند إرساله multipart/urlencoded */
+    $contentType = isset($_SERVER['CONTENT_TYPE']) ? (string) $_SERVER['CONTENT_TYPE'] : '';
+    if (strpos($contentType, 'multipart/form-data') !== false
+        || strpos($contentType, 'application/x-www-form-urlencoded') !== false) {
+        $rawId = isset($_POST['id']) && is_string($_POST['id']) ? $_POST['id'] : '';
+    } else {
+        $body = da_body();
+        $rawId = isset($body['id']) && is_string($body['id']) ? $body['id'] : '';
+    }
+    $id = da_file_uuid_param($rawId, 'معرّف الملف');
+    $row = da_fetch_owned_file($pdo, $user, $id);
+
+    /* ننقل الملف لاسم مؤقت أولًا: إن فشل حذف السجل نعيده، وإن نجح نحذفه */
+    $dir = da_storage_dir();
+    $stored = (string) $row['stored_name'];
+    $path = $dir . '/' . $stored;
+    $trashPath = null;
+    if (preg_match('/^[a-f0-9]{64}\.[a-z0-9]{2,7}$/', $stored) && is_file($path)) {
+        $candidate = $path . '.del-' . bin2hex(random_bytes(8));
+        if (@rename($path, $candidate)) $trashPath = $candidate;
+    }
+    try {
+        $deleted = da_q($pdo, 'DELETE FROM project_files WHERE id = ?', array($id));
+        if ($deleted->rowCount() !== 1) {
+            if ($trashPath !== null) @rename($trashPath, $path);
+            da_error('الملف غير موجود.', 404);
+        }
+    } catch (PDOException $e) {
+        if ($trashPath !== null) @rename($trashPath, $path);
+        da_error('تعذر حذف الملف. جرّب مرة ثانية.', 500);
+    }
+    if ($trashPath !== null && !@unlink($trashPath)) {
+        da_log($pdo, $user['name'],
+            'حذف سجل ملف مشروع وبقي ملفه على القرص للحذف اليدوي: '
+            . $row['original_name'], $user['id']);
+    }
+    da_log($pdo, $user['name'], 'حذف ملف مشروع: ' . $row['original_name'], $user['id']);
+    da_json(array('ok' => true), 200);
 }
