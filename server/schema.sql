@@ -172,8 +172,44 @@ CREATE TABLE IF NOT EXISTS activity_log (
   id          BIGINT AUTO_INCREMENT PRIMARY KEY,
   at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   who         VARCHAR(100) NOT NULL,
-  action      VARCHAR(300) NOT NULL
+  action      VARCHAR(300) NOT NULL,
+  ip          VARCHAR(45) NULL,                   -- IP وقت الحدث (سجل تدقيق)
+  user_id     CHAR(36) NULL,                      -- بلا FK عمدًا: السجل يبقى بعد حذف مستخدم
+  INDEX ix_log_user_at (user_id, at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- لقاعدة موجودة من قبل بدون عمودي التدقيق: شغّل السطرين التاليين مرة واحدة
+-- (إن ظهر خطأ «عمود موجود» فهما موجودان أصلًا). بدونهما يعمل الخادم ويسجّل
+-- who/action فقط، لكن ip/user_id لا يُحفظان.
+-- ALTER TABLE activity_log ADD COLUMN ip VARCHAR(45) NULL AFTER action;
+-- ALTER TABLE activity_log ADD COLUMN user_id CHAR(36) NULL AFTER ip, ADD INDEX ix_log_user_at (user_id, at);
+
+-- حد المعدل العام (نافذة ثابتة): bucket + بصمة المفتاح (IP وربما معرّف)
+CREATE TABLE IF NOT EXISTS rate_limits (
+  bucket       VARCHAR(60) NOT NULL,
+  key_hash     CHAR(64)    NOT NULL,              -- sha256(bucket|ip|مفتاح إضافي)
+  ip           VARCHAR(45) NOT NULL,
+  window_start TIMESTAMP   NOT NULL,
+  count        INT         NOT NULL DEFAULT 0,
+  PRIMARY KEY (bucket, key_hash, window_start),
+  INDEX ix_rate_window (window_start)
+) ENGINE=InnoDB;
+
+-- رموز التفعيل واسترجاع كلمة المرور: sha256 للتوكن فقط، انتهاء قصير، استخدام واحد
+CREATE TABLE IF NOT EXISTS auth_tokens (
+  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id    CHAR(36) NOT NULL,
+  client_id  CHAR(36) NULL,
+  purpose    ENUM('activate','reset') NOT NULL,
+  token_hash CHAR(64) NOT NULL UNIQUE,            -- sha256 للتوكن، لا التوكن نفسه
+  expires_at TIMESTAMP NOT NULL,
+  used_at    TIMESTAMP NULL,                      -- يُعلَّم عند الاستخدام أو الإبطال
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  ip         VARCHAR(45) NULL,
+  INDEX ix_token_user (user_id, purpose, used_at),
+  INDEX ix_token_expires (expires_at),
+  CONSTRAINT fk_token_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_token_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
 
 -- ===== جداول المرحلة الجاية: الاشتراكات والدفعات والتذكيرات ومتابعة الجهات =====
 -- تُنشأ من الآن حتى لا تحتاج ترحيلًا لاحقًا؛ نقاط الواجهة لها مقترحة في API.md
@@ -197,11 +233,12 @@ CREATE TABLE IF NOT EXISTS payments (
   id         CHAR(36)  PRIMARY KEY,
   invoice_id CHAR(36)  NOT NULL,
   method     VARCHAR(40) NULL,                    -- مثل moyasar / tap / hyperpay / تحويل بنكي
-  reference  VARCHAR(120) NULL,                   -- مرجع عملية بوابة الدفع
+  reference  VARCHAR(120) NULL,                   -- مرجع عملية بوابة الدفع، فريد عند وجوده
   status     ENUM('pending','paid','failed','refunded') NOT NULL DEFAULT 'pending',
   amount     DECIMAL(12,2) NOT NULL,
   paid_at    TIMESTAMP NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_pay_reference (reference),        -- MySQL يسمح بـ NULL مكررة
   INDEX ix_pay_invoice (invoice_id, status),
   CONSTRAINT fk_pay_invoice FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -229,6 +266,27 @@ CREATE TABLE IF NOT EXISTS gov_items (
   published_at DATETIME NULL,
   created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX ix_gov_entity (entity, published_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- لقاعدة موجودة فيها payments من قبل: نظّف أي reference مكررة أولًا ثم شغّل
+-- مرة واحدة (إن ظهر خطأ «مفتاح موجود» فهو مضاف أصلًا):
+-- ALTER TABLE payments ADD UNIQUE KEY uq_pay_reference (reference);
+
+-- أحداث Webhook بوابة الدفع مستقبلًا: استعداد فقط، لا نقطة webhook منفذة بعد.
+-- أي نقطة مستقبلية لازم تتحقق من توقيع المزود قبل أي معالجة، وتكون
+-- idempotent: UNIQUE(provider, event_id) يمنع معالجة الحدث نفسه مرتين.
+CREATE TABLE IF NOT EXISTS webhook_events (
+  id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+  provider     VARCHAR(40)  NOT NULL,             -- مثل moyasar / tap / hyperpay
+  event_id     VARCHAR(120) NOT NULL,             -- معرّف الحدث عند المزود
+  type         VARCHAR(80)  NOT NULL,
+  payload      JSON NULL,
+  payload_hash CHAR(64) NULL,                     -- sha256 للحمولة الخام
+  status       ENUM('received','processed','failed','ignored') NOT NULL DEFAULT 'received',
+  received_at  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  processed_at TIMESTAMP NULL,
+  UNIQUE KEY uq_webhook_event (provider, event_id),
+  INDEX ix_webhook_status (status, received_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- الباقات المعتمدة (الأسعار قبل الضريبة؛ الحدود شهرية: رصيد تحليل / صيانة / طلبات، NULL = بدون حد)
