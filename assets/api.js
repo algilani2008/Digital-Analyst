@@ -9,7 +9,10 @@
   var KEY = "da_db_v1", SKEY = "da_session";
   var ENT = ["users", "packages", "clients", "projects", "requests", "reports", "invoices", "usage", "log", "rents"];
   function now() { return Date.now(); }
-  function uid(p) { return (p || "") + now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  /* كل العشوائي الأمني (المعرفات والملح وكلمات المرور المؤقتة) من crypto.getRandomValues فقط */
+  function randHex(bytes) { var b = new Uint8Array(bytes); crypto.getRandomValues(b); return Array.from(b).map(function (x) { return x.toString(16).padStart(2, "0"); }).join(""); }
+  function uid(p) { return (p || "") + now().toString(36) + randHex(8); }
+  function newSalt() { return randHex(16); }
   function day(off) { var d = new Date(); d.setDate(d.getDate() + (off || 0)); return d.toISOString().slice(0, 10); }
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   async function sha(text) {
@@ -31,9 +34,16 @@
   }
   function strong(pw) { return typeof pw === "string" && pw.length >= 8 && /[A-Za-z]/.test(pw) && /\d/.test(pw); }
   function genPassword() {
-    var a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789", r = new Uint32Array(10), s = "";
-    crypto.getRandomValues(r); for (var i = 0; i < 10; i++) s += a[r[i] % a.length];
+    var a = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789", s = "", limit = 256 - (256 % a.length), b = new Uint8Array(1);
+    while (s.length < 10) { crypto.getRandomValues(b); if (b[0] < limit) s += a[b[0] % a.length]; } /* رفض القيم الزائدة عشان ما يكون فيه انحياز */
     return s.slice(0, 5) + "-" + s.slice(5);
+  }
+  /* رابط تقرير آمن: https مطلق فقط، بدون بيانات دخول داخل الرابط وبدون مسافات/محارف تحكم */
+  function safeHttpsUrl(v) {
+    if (typeof v !== "string") return "";
+    var t = v.trim();
+    if (!t || /[\s\u0000-\u001f\u007f\\]/.test(t)) return "";
+    try { var u = new URL(t); if (u.protocol !== "https:" || !u.hostname || u.username || u.password) return ""; return u.href; } catch (e) { return ""; }
   }
 
   /* ---------- الرصيد: كل باقة لها رصيد تحليل شهري، وكل نوع استخدام يخصم بقدر جهده ----------
@@ -85,6 +95,10 @@
     if (!d.packages.length) d.packages = clone(PACKAGES);
     if (!d.meta) d.meta = { seq: { request: 100, invoice: 1000 }, created: now() };
     if (!d.meta.costs) d.meta.costs = clone(COSTS);
+    /* حسابات تجريبية زُرعت قديمًا بكلمة معروفة: تُعطَّل مرة وحدة، والمالك يصدر دخولًا جديدًا عشوائيًا من مركز التحكم عند الحاجة */
+    if (!d.meta.demoAccountsDisabled) { d.meta.demoAccountsDisabled = true;
+      var legacy = d.users.filter(function (u) { return u.role === "client" && ["cafe", "anaqa", "binaa"].indexOf(u.username) >= 0 && !u.must_change && u.active; });
+      if (legacy.length) { legacy.forEach(function (u) { u.active = false; }); logAct(d, "النظام", "عُطّلت حسابات تجريبية قديمة بكلمة معروفة"); try { localStorage.setItem(KEY, JSON.stringify(d)); } catch (e) {} } }
     /* ترحيل الباقات القديمة (ملفات لكل أداة) إلى رصيد موحد */
     d.packages.forEach(function (p) { var l = p.limits || (p.limits = {});
       if (!("credits" in l)) { l.credits = l.sales == null && "sales" in l ? null : ((l.sales || 0) + (l.traffic || 0)) * COSTS.file; }
@@ -95,7 +109,8 @@
   }
   function logAct(d, who, action) { d.log.push({ id: uid("l"), at: now(), who: who, action: action }); d.log = d.log.slice(-500); }
 
-  /* عملاء تجريبيون عشان تشوف شكل كل شاشة. كلمات مرورهم تطلع للمالك مرة وحدة وقت الإنشاء. */
+  /* عملاء وبيانات تجريبية عشان تشوف شكل كل شاشة، بدون أي حسابات دخول مزروعة أو كلمة افتراضية.
+     دخول أي عميل يصدره المالك من مركز التحكم (issueLogin) بكلمة عشوائية مؤقتة تظهر مرة وحدة وتتغير أول دخول. */
   async function seedDemo() {
     var d = db();
     if (d.clients.length) return d;
@@ -103,11 +118,6 @@
     var c2 = { id: uid("c"), name: "نورة القحطاني", company: "متجر أناقة للعطور", city: "الرياض", phone: "0500000002", email: "", package_id: "start", start: day(-10), end: day(20), status: "active", notes: "" };
     var c3 = { id: uid("c"), name: "خالد الحربي", company: "مؤسسة البناء الحديث", city: "مكة", phone: "0500000003", email: "", package_id: "pro", start: day(-90), end: day(5), status: "active", notes: "نظام طلبات صيانة وموارد بشرية" };
     d.clients.push(c1, c2, c3);
-    var users = [["cafe", c1], ["anaqa", c2], ["binaa", c3]];
-    for (var i = 0; i < users.length; i++) {
-      var salt = uid("s");
-      d.users.push({ id: uid("u"), username: users[i][0], name: users[i][1].name, role: "client", client_id: users[i][1].id, salt: salt, pass: await hashPw("Demo-2026", salt), active: true, must_change: false, created: now() });
-    }
     d.projects.push({ id: uid("p"), client_id: c1.id, title: "لوحة مبيعات الفروع الثلاثة", status: "active", start: day(-35), due: day(10),
       stages: [{ name: "فهم الاحتياج", done: true, date: day(-35) }, { name: "تجميع البيانات وتنظيفها", done: true, date: day(-25) }, { name: "بناء اللوحة", done: false, date: "" }, { name: "التسليم والتدريب", done: false, date: "" }] });
     d.projects.push({ id: uid("p"), client_id: c3.id, title: "نظام طلبات الصيانة", status: "active", start: day(-80), due: day(-2),
@@ -128,7 +138,10 @@
   /* ---------- الجلسة ---------- */
   function session() { try { var s = JSON.parse(localStorage.getItem(SKEY) || "null"); return s && s.exp > now() ? s : null; } catch (e) { return null; } }
   function setSession(u) { var s = { uid: u.id, role: u.role, name: u.name, username: u.username, client_id: u.client_id || null, exp: now() + 8 * 36e5, must_change: !!u.must_change }; localStorage.setItem(SKEY, JSON.stringify(s)); return s; }
-  function logout() { if (MODE === "server") { try { fetch(BASE_URL + "/auth/logout", { method: "POST", credentials: "include" }); } catch (e) {} } localStorage.removeItem(SKEY); }
+  function logout() {
+    if (MODE === "server") { (async function () { try { var t = await fetchCsrf(); await fetch(BASE_URL + "/auth/logout", { method: "POST", credentials: "include", headers: t ? { "X-CSRF-Token": t } : {} }); } catch (e) {} csrfToken = null; })(); }
+    localStorage.removeItem(SKEY);
+  }
   function need(role) {
     var s = session();
     if (!s || (role && s.role !== role)) { location.replace((location.pathname.indexOf("/admin") >= 0 || location.pathname.indexOf("/portal") >= 0 ? "../" : "") + "login.html" + (role === "owner" ? "?as=owner" : "")); throw new Error("redirect"); }
@@ -143,17 +156,43 @@
   }
 
   /* ---------- وضع الخادم ---------- */
+  /* CSRF: الرمز بالذاكرة فقط (ما ينحفظ في localStorage). قبل أي POST نجلب GET {BASE}/auth/csrf
+     فيرجع {csrf_token}، ونرسله هيدر X-CSRF-Token في كل POST بما فيه تسجيل الدخول. */
+  var csrfToken = null, csrfPromise = null;
+  async function fetchCsrf(force) {
+    if (csrfToken && !force) return csrfToken;
+    if (csrfPromise && !force) return csrfPromise;
+    csrfPromise = (async function () {
+      var r = await fetch(BASE_URL + "/auth/csrf", { method: "GET", credentials: "include", headers: { Accept: "application/json" }, cache: "no-store" });
+      var j = await r.json().catch(function () { return {}; });
+      if (!r.ok || !j.csrf_token) throw new Error(j.error || "تعذر تجهيز جلسة آمنة مع الخادم.");
+      csrfToken = String(j.csrf_token); return csrfToken;
+    })();
+    try { return await csrfPromise; } finally { csrfPromise = null; }
+  }
+  function isCsrfError(status, j) {
+    if (status !== 403 || !j) return false;
+    return /csrf/i.test([j.code, j.error_code, j.error, j.message].filter(Boolean).join(" "));
+  }
   async function http(path, body) {
-    var s = session();
-    var r = await fetch(BASE_URL + path, { method: body ? "POST" : "GET", headers: Object.assign({ "Content-Type": "application/json" }, s && s.token ? { Authorization: "Bearer " + s.token } : {}), body: body ? JSON.stringify(body) : undefined, credentials: "include" });
-    var j = await r.json().catch(function () { return {}; });
-    if (!r.ok) throw new Error(j.error || "تعذر الاتصال بالخادم.");
-    return j;
+    var isPost = body != null;
+    for (var attempt = 0; attempt < 2; attempt++) {
+      var s = session(), headers = { "Content-Type": "application/json" };
+      if (s && s.token) headers.Authorization = "Bearer " + s.token;
+      if (isPost) headers["X-CSRF-Token"] = await fetchCsrf(attempt > 0);
+      var r = await fetch(BASE_URL + path, { method: isPost ? "POST" : "GET", headers: headers, body: isPost ? JSON.stringify(body) : undefined, credentials: "include" });
+      var j = await r.json().catch(function () { return {}; });
+      /* رفض CSRF يعني الطلب ما تنفذ، فإعادة الجلب والمحاولة مرة وحدة آمنة */
+      if (isPost && attempt === 0 && isCsrfError(r.status, j)) { csrfToken = null; continue; }
+      if (!r.ok) throw new Error(j.error || "تعذر الاتصال بالخادم.");
+      if (path === "/auth/login") csrfToken = null; /* الرمز قد يدور بعد الدخول، فيُجلب من جديد قبل أول POST تالٍ */
+      return j;
+    }
   }
 
   /* ---------- الواجهة العامة ---------- */
   var DA = {
-    MODE: MODE, day: day, uid: uid, strong: strong, genPassword: genPassword, session: session, need: need, logout: logout, isOwner: isOwner,
+    MODE: MODE, day: day, uid: uid, safeHttpsUrl: safeHttpsUrl, strong: strong, genPassword: genPassword, session: session, need: need, logout: logout, isOwner: isOwner,
 
     hasOwner: async function () { if (MODE === "server") return (await http("/auth/status")).has_owner; return db().users.some(function (u) { return u.role === "owner"; }); },
 
@@ -163,7 +202,7 @@
       var d = db(); if (d.users.some(function (u) { return u.role === "owner"; })) throw new Error("فيه مالك مسجل من قبل على هذا الجهاز.");
       if (!/^[a-z0-9_.-]{3,30}$/i.test(username)) throw new Error("اسم المستخدم من 3 إلى 30 حرف إنجليزي أو رقم.");
       if (!strong(pw)) throw new Error("كلمة المرور 8 أحرف على الأقل وفيها حرف ورقم.");
-      var salt = uid("s"), u = { id: uid("u"), username: username.toLowerCase(), name: name || "مالك الموقع", role: "owner", salt: salt, pass: await hashPw(pw, salt), active: true, created: now() };
+      var salt = newSalt(), u = { id: uid("u"), username: username.toLowerCase(), name: name || "مالك الموقع", role: "owner", salt: salt, pass: await hashPw(pw, salt), active: true, created: now() };
       d.users.push(u); logAct(d, u.name, "أُنشئ حساب المالك"); store(d); await seedDemo(); return setSession(u);
     },
 
@@ -184,7 +223,7 @@
       if (MODE === "server") return http("/auth/password", { old: oldPw, new: newPw });
       var d = db(), u = d.users.find(function (x) { return x.id === s.uid; });
       if (!u || (!s.must_change && !(await checkPw(u, oldPw)))) throw new Error("كلمة المرور الحالية غير صحيحة.");
-      u.salt = uid("s"); u.pass = await hashPw(newPw, u.salt); u.must_change = false; logAct(d, u.name, "غيّر كلمة المرور"); store(d);
+      u.salt = newSalt(); u.pass = await hashPw(newPw, u.salt); u.must_change = false; logAct(d, u.name, "غيّر كلمة المرور"); store(d);
       s.must_change = false; localStorage.setItem(SKEY, JSON.stringify(s));
     },
 
@@ -192,6 +231,7 @@
     all: async function () { if (!isOwner()) throw new Error("للمالك فقط."); if (MODE === "server") return http("/admin/all"); return clone(db()); },
     save: async function (ent, obj) {
       if (!isOwner()) throw new Error("للمالك فقط."); if (ENT.indexOf(ent) < 0) throw new Error("نوع غير معروف.");
+      if (ent === "reports" && obj && obj.url) { var safeUrl = safeHttpsUrl(obj.url); if (!safeUrl) throw new Error("رابط التقرير لازم يكون https صحيحًا."); obj.url = safeUrl; }
       if (MODE === "server") return http("/admin/save", { entity: ent, data: obj });
       var d = db(), list = d[ent], i = list.findIndex(function (x) { return x.id === obj.id; });
       if (!obj.id) obj.id = uid(ent[0]);
@@ -216,7 +256,7 @@
       if (!/^[a-z0-9_.-]{3,30}$/.test(username)) throw new Error("اسم المستخدم من 3 إلى 30 حرف إنجليزي صغير أو رقم.");
       var d = db(), c = d.clients.find(function (x) { return x.id === clientId; }); if (!c) throw new Error("العميل غير موجود.");
       var other = d.users.find(function (u) { return u.username === username && u.client_id !== clientId; }); if (other) throw new Error("اسم المستخدم مستخدم لحساب ثاني.");
-      var u = d.users.find(function (x) { return x.client_id === clientId; }), pw = genPassword(), salt = uid("s");
+      var u = d.users.find(function (x) { return x.client_id === clientId; }), pw = genPassword(), salt = newSalt();
       if (!u) { u = { id: uid("u"), role: "client", client_id: clientId, created: now() }; d.users.push(u); }
       Object.assign(u, { username: username, name: c.name, salt: salt, pass: await hashPw(pw, salt), active: true, must_change: true });
       logAct(d, session().name, "أصدر بيانات دخول للعميل: " + c.company); store(d);
