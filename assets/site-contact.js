@@ -13,7 +13,7 @@
   function fillReach(el,text,small){el.textContent="";reachLinks(text,small).forEach(function(a){el.appendChild(a)})}
   fillReach($id("reach"),"السلام عليكم، اطلعت على خدمات العالم الرقمي وأبي أناقش احتياج منشأتي.");
 
-  var form=$id("req"),sending=false;
+  var form=$id("req");
   /* الوصول من صفحة ثانية (الأدوات، الأنظمة، دراسات الجدوى) بنوع خدمة أو رسالة جاهزة: ?pkg=...&msg=... */
   (function(){
     var qs=new URLSearchParams(location.search),pkg=qs.get("pkg"),msg=qs.get("msg");
@@ -26,7 +26,7 @@
   })();
   function looksLikeContact(s){return /^[+\d][\d\s-]{7,16}$/.test(s)||/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s)}
   form.addEventListener("submit",async function(e){
-    e.preventDefault();if(sending)return;
+    e.preventDefault();
     var name=$id("f-name").value.trim().slice(0,80),msg=$id("f-msg").value.trim().slice(0,2000),ct=$id("f-contact").value.trim().slice(0,80);
     $id("e-name").textContent=name?"":"اكتب اسمك عشان نعرف نخاطبك.";
     $id("e-contact").textContent=!ct?"اكتب جوالك أو إيميلك عشان نرد عليك.":(looksLikeContact(ct)?"":"اكتب رقم جوال أو إيميل صحيح.");
@@ -39,18 +39,12 @@
       "\nالموعد المتوقع: "+$id("f-time").value+
       "\nالتفاصيل: "+msg;
     $id("out-text").textContent=txt;$id("copy-status").textContent="";
-    var sent=false;
-    if(window.__daLeads){sending=true;$id("send").disabled=true;$id("send").textContent="جاري الإرسال…";
-      try{await window.__daLeads(txt);sent=true}catch(x){}
-      sending=false;$id("send").disabled=false;$id("send").textContent="أرسل الطلب"}
-    $id("out-title").textContent=sent?"وصلنا طلبك، شكراً لك":"طلبك جاهز";
-    $id("out-note").textContent=sent?"نرد عليك على "+ct+" في أقرب وقت. هذي نسخة من طلبك:":
-      (CONTACT.whatsapp?"فتحنا لك واتساب بطلبك جاهزًا، اضغط إرسال هناك ليصلنا. وإن لم يفتح، استخدم الزر تحت:":"انسخ الطلب وأرسله لنا:");
-    fillReach($id("out-reach"),sent?"":txt,true);
-    if(!sent&&CONTACT.whatsapp){window.open(waLink(txt),"_blank","noopener")}
-    $id("copy").hidden=sent;
+    $id("out-title").textContent="طلبك جاهز";
+    $id("out-note").textContent=CONTACT.whatsapp?"فتحنا لك واتساب بطلبك جاهزًا، اضغط إرسال هناك ليصلنا. وإن لم يفتح، استخدم الزر تحت:":"انسخ الطلب وأرسله لنا:";
+    fillReach($id("out-reach"),txt,true);
+    if(CONTACT.whatsapp){window.open(waLink(txt),"_blank","noopener")}
+    $id("copy").hidden=false;
     $id("out").hidden=false;
-    if(sent){$id("f-msg").value=""}
   });
   $id("copy").addEventListener("click",function(){
     var pre=document.getElementById("out-text"),s=document.getElementById("copy-status");
