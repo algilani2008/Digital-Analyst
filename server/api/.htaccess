@@ -1,0 +1,16 @@
+# العالم الرقمي API على Hostinger (Apache/LiteSpeed)
+# يحوّل /api/auth/login وكل المسارات إلى index.php، ويمنع فتح ملفات الإعدادات والمكتبة مباشرة.
+RewriteEngine On
+
+# منع الوصول المباشر لملفات الخادم الداخلية
+<FilesMatch "^(config\.php|lib\.php)$">
+    Require all denied
+</FilesMatch>
+
+# أي مسار ليس ملفًا أو مجلدًا حقيقيًا يروح للموجّه
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^(.*)$ index.php [QSA,L]
+
+# لا تعرض قائمة ملفات المجلد أبدًا
+Options -Indexes
