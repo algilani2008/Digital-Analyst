@@ -9,6 +9,23 @@ da_cors();
 $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
 $route = da_route();
 
+/* CSRF إلزامي لكل POST (مغيّر للحالة، بما فيه login ورموز التفعيل/الاسترجاع):
+   العميل يجلب GET auth/csrf أولًا ثم يرسل هيدر X-CSRF-Token. انظر lib.php. */
+if ($method === 'POST') da_csrf_require();
+
+$pdo = da_db();
+
+/* فرض must_change خادميًا: مستخدم مسجل بكلمة مؤقتة لا يصل لأي نقطة عدا
+   تغيير كلمته أو الخروج (وجلب CSRF وحالة المالك للتهيئة)، مهما فعل العميل. */
+$mustChangeAllowed = array('POST auth/password', 'POST auth/logout',
+    'GET auth/csrf', 'GET auth/status');
+if (!in_array($method . ' ' . $route, $mustChangeAllowed, true)) {
+    $sessionUser = da_current_user($pdo);
+    if ($sessionUser !== null && (int) $sessionUser['must_change'] === 1) {
+        da_error('لازم تغيّر كلمة المرور المؤقتة أولًا قبل استخدام الحساب.', 403);
+    }
+}
+
 /* خارج النطاق حاليًا: رد واضح بدل خطأ غامض */
 if ($route === 'public/geocode') {
     da_error('تحديد العنوان الوطني غير مفعّل على الخادم بعد. افتحه من خرائط العنوان الوطني.', 501);
@@ -17,10 +34,12 @@ if ($route === 'client/ai') {
     da_error('التحليل بالذكاء الاصطناعي غير مفعّل بعد، وهو خطوة لاحقة.', 501);
 }
 
-$pdo = da_db();
-
 $routes = array(
     'GET auth/status' => 'da_h_auth_status',
+    'GET auth/csrf' => 'da_h_auth_csrf',
+    'POST auth/token/request' => 'da_h_token_request',
+    'POST auth/token/resend' => 'da_h_token_request',
+    'POST auth/token/confirm' => 'da_h_token_confirm',
     'POST auth/login' => 'da_h_login',
     'POST auth/logout' => 'da_h_logout',
     'POST auth/password' => 'da_h_password',
@@ -73,8 +92,15 @@ function da_route() {
 /* ---------- الدخول والجلسة ---------- */
 
 function da_h_auth_status($pdo) {
+    da_rate_limit($pdo, 'auth_status', 60, 60, '');
     $row = da_one($pdo, "SELECT COUNT(*) AS n FROM users WHERE role = 'owner'", array());
     da_json(array('has_owner' => $row !== null && (int) $row['n'] > 0), 200);
+}
+
+/* يصدر توكن CSRF ويضبط كوكي بصمته؛ العميل يناديه قبل أي POST وعند 403 حماية */
+function da_h_auth_csrf($pdo) {
+    da_rate_limit($pdo, 'auth_csrf', 60, 60, '');
+    da_json(array('csrf_token' => da_csrf_issue()), 200);
 }
 
 function da_h_login($pdo) {
@@ -111,9 +137,13 @@ function da_h_login($pdo) {
         : '$2y$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy';
     if ($user === null || !password_verify($password, $hash)) {
         da_q($pdo, 'INSERT INTO login_attempts (username, ip) VALUES (?, ?)', array($username, $ip));
+        da_log($pdo, $username, 'محاولة دخول فاشلة', $user !== null ? $user['id'] : null);
         da_error('اسم المستخدم أو كلمة المرور غير صحيحة.', 401);
     }
-    if ((int) $user['active'] !== 1) da_error('الحساب موقوف. تواصل مع العالم الرقمي.', 403);
+    if ((int) $user['active'] !== 1) {
+        da_log($pdo, $user['name'], 'محاولة دخول لحساب موقوف', $user['id']);
+        da_error('الحساب موقوف. تواصل مع العالم الرقمي.', 403);
+    }
     if ($user['role'] === 'client') {
         $client = da_one($pdo, 'SELECT status FROM clients WHERE id = ?', array($user['client_id']));
         if ($client === null) da_error('ما لقينا حسابك. تواصل مع العالم الرقمي.', 403);
@@ -127,7 +157,7 @@ function da_h_login($pdo) {
     da_q($pdo, 'INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
         array(hash('sha256', $token), $user['id'], date('Y-m-d H:i:s', $expires)));
     da_q($pdo, 'UPDATE users SET last_login = NOW() WHERE id = ?', array($user['id']));
-    da_log($pdo, $user['name'], 'تسجيل دخول');
+    da_log($pdo, $user['name'], 'تسجيل دخول ناجح', $user['id']);
     da_set_cookie($token, $expires);
     da_json(array('session' => array(
         'uid' => $user['id'],
@@ -169,7 +199,7 @@ function da_h_password($pdo) {
     $name = da_cookie_name();
     $keep = isset($_COOKIE[$name]) ? hash('sha256', (string) $_COOKIE[$name]) : '';
     da_q($pdo, 'DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?', array($user['id'], $keep));
-    da_log($pdo, $user['name'], 'غيّر كلمة المرور');
+    da_log($pdo, $user['name'], 'غيّر كلمة المرور', $user['id']);
     da_json(array('ok' => true), 200);
 }
 
@@ -524,7 +554,7 @@ function da_h_admin_save($pdo) {
     }
     $labels = array('clients' => 'عميل', 'projects' => 'مشروع', 'requests' => 'طلب',
         'reports' => 'تقرير', 'invoices' => 'فاتورة', 'packages' => 'باقة', 'rents' => 'سعر إيجار');
-    da_log($pdo, $owner['name'], ($exists ? 'عدّل ' : 'أضاف ') . $labels[$entity]);
+    da_log($pdo, $owner['name'], ($exists ? 'عدّل ' : 'أضاف ') . $labels[$entity], $owner['id']);
     da_json(da_fetch_entity($pdo, $entity, $id), 200);
 }
 
@@ -541,7 +571,7 @@ function da_h_admin_remove($pdo) {
         da_error('ما قدرنا نحذف: فيه بيانات مرتبطة بهذا السجل.', 409);
     }
     if ($st->rowCount() === 0) da_error('السجل غير موجود.', 404);
-    da_log($pdo, $owner['name'], 'حذف من ' . $entity);
+    da_log($pdo, $owner['name'], 'حذف من ' . $entity, $owner['id']);
     da_json(array('ok' => true), 200);
 }
 
@@ -578,7 +608,7 @@ function da_h_issue_login($pdo) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         da_error('تعذر إصدار بيانات الدخول. جرّب اسم مستخدم ثاني.', 409);
     }
-    da_log($pdo, $owner['name'], 'أصدر بيانات دخول للعميل: ' . $client['company']);
+    da_log($pdo, $owner['name'], 'أصدر بيانات دخول للعميل: ' . $client['company'], $owner['id']);
     /* كلمة المرور المؤقتة ترجع مرة واحدة فقط ولا تُحفظ كنص */
     da_json(array('username' => $username, 'password' => $password), 200);
 }
@@ -592,7 +622,7 @@ function da_h_user_active($pdo) {
     if ($user === null) da_error('هذا العميل ما له حساب دخول بعد.', 404);
     da_q($pdo, 'UPDATE users SET active = ? WHERE id = ?', array($active ? 1 : 0, $user['id']));
     if (!$active) da_q($pdo, 'DELETE FROM sessions WHERE user_id = ?', array($user['id']));
-    da_log($pdo, $owner['name'], ($active ? 'فعّل' : 'أوقف') . ' حساب دخول عميل');
+    da_log($pdo, $owner['name'], ($active ? 'فعّل' : 'أوقف') . ' حساب دخول عميل', $owner['id']);
     da_json(array('ok' => true), 200);
 }
 
@@ -610,7 +640,7 @@ function da_h_admin_costs($pdo) {
         $changed++;
     }
     if ($changed === 0) da_error('ما وصلت أسعار جديدة.', 400);
-    da_log($pdo, $owner['name'], 'عدّل أسعار الرصيد');
+    da_log($pdo, $owner['name'], 'عدّل أسعار الرصيد', $owner['id']);
     da_json(da_costs($pdo), 200);
 }
 
@@ -618,6 +648,7 @@ function da_h_admin_costs($pdo) {
 
 function da_h_reply($pdo) {
     $user = da_require_user($pdo);
+    da_rate_limit($pdo, 'request_reply', 60, 3600, $user['id']);
     $body = da_body();
     $id = da_str($body, 'id', 36, true);
     $text = da_str($body, 'text', 3000, false);
@@ -696,6 +727,7 @@ function da_require_active_client($client) {
 
 function da_h_client_request($pdo) {
     $user = da_require_client($pdo);
+    da_rate_limit($pdo, 'client_request', 20, 3600, $user['id']);
     $body = da_body();
     $title = da_str($body, 'title', 160, true);
     $text = da_str($body, 'text', 3000, true);
@@ -733,7 +765,7 @@ function da_h_client_request($pdo) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         da_error('تعذر رفع الطلب. جرّب مرة ثانية.', 500);
     }
-    da_log($pdo, $user['name'], 'رفع طلب: ' . $title);
+    da_log($pdo, $user['name'], 'رفع طلب: ' . $title, $user['id']);
     da_json(da_fetch_request($pdo, $requestId), 201);
 }
 
@@ -809,14 +841,135 @@ function da_h_client_usage($pdo) {
 /* ---------- عامة بدون دخول ---------- */
 
 function da_h_public_costs($pdo) {
+    da_rate_limit($pdo, 'public_costs', 120, 60, '');
     da_json(da_costs($pdo), 200);
 }
 
 function da_h_public_rents($pdo) {
+    da_rate_limit($pdo, 'public_rents', 120, 60, '');
     $rents = array();
     foreach (da_all_rows($pdo, 'SELECT * FROM rents ORDER BY city ASC, district ASC', array()) as $r) {
         $rents[] = da_map_rent($r);
     }
     /* قائمة مباشرة مثل ما تتوقعها DA.rents() في assets/api.js */
     da_json($rents, 200);
+}
+
+/* ---------- رموز التفعيل واسترجاع كلمة المرور ----------
+   التوكن عشوائي 32 بايت يُرسل لقناة العميل المسجلة (بريد/جوال) عبر مزود
+   يُهيأ لاحقًا (da_send_auth_token في lib.php stub حاليًا)، ويُحفظ في القاعدة
+   sha256 له فقط مع انتهاء 30 دقيقة. الرد موحّد دائمًا حتى لا يكشف وجود حساب،
+   والتوكن لا يظهر في أي رد أو سجل. */
+
+function da_h_token_request($pdo) {
+    $body = da_body();
+    $identifier = da_str($body, 'identifier', 120, true);
+    $purpose = da_str($body, 'purpose', 10, false);
+    if ($purpose === '') $purpose = 'reset';
+    da_enum($purpose, array('activate', 'reset'), 'غرض الرمز');
+    /* حد معدل بالـIP وببصمة المعرّف حتى لا يُغرق حساب بعينه */
+    da_rate_limit($pdo, 'auth_token_ip', 5, 3600, '');
+    da_rate_limit($pdo, 'auth_token_id', 3, 3600, hash('sha256', strtolower($identifier)));
+
+    $uniform = array('ok' => true,
+        'message' => 'إذا كان الحساب موجودًا وبيانات التواصل صحيحة، بيوصلك رمز خلال دقائق.');
+
+    /* المعرّف: اسم مستخدم أو بريد/جوال العميل المسجل. أكثر من حساب مطابق
+       (بريد مكرر مثلًا) يعني لا إصدار، وبنفس الرد الموحّد. */
+    $matches = da_all_rows($pdo,
+        'SELECT u.id, u.username, u.name, u.role, u.client_id, u.must_change, u.active,
+                c.email AS client_email, c.phone AS client_phone
+         FROM users u LEFT JOIN clients c ON c.id = u.client_id
+         WHERE u.username = ? OR c.email = ? OR c.phone = ? LIMIT 2',
+        array(strtolower($identifier), $identifier, $identifier));
+    if (count($matches) !== 1) da_json($uniform, 200);
+    $user = $matches[0];
+    if ((int) $user['active'] !== 1) da_json($uniform, 200);
+    /* التفعيل لحساب لم يغيّر كلمته المؤقتة بعد؛ غيره يستخدم reset */
+    if ($purpose === 'activate' && (int) $user['must_change'] !== 1) da_json($uniform, 200);
+
+    $token = bin2hex(random_bytes(32));
+    try {
+        $pdo->beginTransaction();
+        /* إبطال أي رمز سابق غير مستخدم لنفس الغرض قبل إصدار الجديد */
+        da_q($pdo,
+            'UPDATE auth_tokens SET used_at = NOW()
+             WHERE user_id = ? AND purpose = ? AND used_at IS NULL',
+            array($user['id'], $purpose));
+        da_q($pdo,
+            'INSERT INTO auth_tokens (user_id, client_id, purpose, token_hash, expires_at, ip)
+             VALUES (?, ?, ?, ?, ?, ?)',
+            array($user['id'], $user['client_id'], $purpose, hash('sha256', $token),
+                date('Y-m-d H:i:s', time() + 30 * 60), da_ip()));
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        da_error('الخادم غير مهيأ بعد: حدّث قاعدة البيانات بملف schema.sql الأخير.', 503);
+    }
+    /* stub حاليًا: يرجع false دون تسريب التوكن؛ الرد يبقى موحّدًا */
+    da_send_auth_token($user, $purpose, $token);
+    da_log($pdo, $user['name'],
+        $purpose === 'activate' ? 'طُلب رمز تفعيل' : 'طُلب رمز استرجاع كلمة مرور', $user['id']);
+    da_json($uniform, 200);
+}
+
+function da_h_token_confirm($pdo) {
+    da_rate_limit($pdo, 'auth_token_confirm', 10, 3600, '');
+    $body = da_body();
+    $token = isset($body['token']) && is_string($body['token']) ? trim($body['token']) : '';
+    $new = isset($body['new_password']) && is_string($body['new_password'])
+        ? $body['new_password'] : '';
+    $invalid = 'الرمز غير صحيح أو منتهي. اطلب رمزًا جديدًا.';
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) da_error($invalid, 400);
+
+    try {
+        $pdo->beginTransaction();
+        $row = da_one($pdo,
+            'SELECT t.id, t.user_id, t.purpose, t.expires_at, t.used_at,
+                    u.name, u.active, u.must_change
+             FROM auth_tokens t JOIN users u ON u.id = t.user_id
+             WHERE t.token_hash = ? FOR UPDATE',
+            array(hash('sha256', $token)));
+        if ($row === null || $row['used_at'] !== null
+            || strtotime($row['expires_at']) <= time() || (int) $row['active'] !== 1) {
+            $pdo->rollBack();
+            da_error($invalid, 400);
+        }
+        /* كلمة جديدة إلزامية للاسترجاع، وللتفعيل ما دام must_change قائمًا؛
+           تُفحص قبل حرق الرمز حتى لا يضيع بسبب كلمة ضعيفة */
+        $needsPassword = $row['purpose'] === 'reset' || (int) $row['must_change'] === 1;
+        if ($needsPassword && $new === '') {
+            $pdo->rollBack();
+            da_error('اكتب كلمة مرور جديدة.', 400);
+        }
+        if ($new !== '') da_strong_password($new, 8);
+
+        $used = da_q($pdo,
+            'UPDATE auth_tokens SET used_at = NOW()
+             WHERE id = ? AND used_at IS NULL AND expires_at > NOW()',
+            array($row['id']));
+        if ($used->rowCount() !== 1) {
+            $pdo->rollBack();
+            da_error($invalid, 400);
+        }
+        if ($new !== '') {
+            da_q($pdo, 'UPDATE users SET pass_hash = ?, must_change = 0 WHERE id = ?',
+                array(password_hash($new, PASSWORD_DEFAULT), $row['user_id']));
+        } else {
+            da_q($pdo, 'UPDATE users SET must_change = 0 WHERE id = ?', array($row['user_id']));
+        }
+        /* إلغاء كل جلسات المستخدم وأي رموز أخرى غير مستخدمة */
+        da_q($pdo, 'DELETE FROM sessions WHERE user_id = ?', array($row['user_id']));
+        da_q($pdo,
+            'UPDATE auth_tokens SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
+            array($row['user_id']));
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        da_error('تعذر تأكيد الرمز. جرّب مرة ثانية.', 500);
+    }
+    da_log($pdo, $row['name'],
+        $row['purpose'] === 'activate' ? 'فعّل حسابه برمز التفعيل' : 'استرجع كلمة المرور برمز',
+        $row['user_id']);
+    da_json(array('ok' => true, 'purpose' => $row['purpose']), 200);
 }
