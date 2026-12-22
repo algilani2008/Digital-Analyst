@@ -57,6 +57,12 @@ $routes = array(
     'GET client/files' => 'da_h_client_files',
     'GET client/files/download' => 'da_h_client_file_download',
     'POST client/files/delete' => 'da_h_client_file_delete',
+    'GET workflow/tasks' => 'da_h_workflow_tasks',
+    'POST workflow/tasks' => 'da_h_workflow_task_create',
+    'GET workflow/task' => 'da_h_workflow_task',
+    'POST workflow/stage/update' => 'da_h_workflow_stage_update',
+    'POST workflow/stages' => 'da_h_workflow_stage_add',
+    'POST workflow/report' => 'da_h_workflow_report',
     'GET public/costs' => 'da_h_public_costs',
     'GET public/rents' => 'da_h_public_rents',
     'POST admin/costs' => 'da_h_admin_costs',
@@ -1374,4 +1380,690 @@ function da_h_client_file_delete($pdo) {
     }
     da_log($pdo, $user['name'], 'حذف ملف مشروع: ' . $row['original_name'], $user['id']);
     da_json(array('ok' => true), 200);
+}
+
+/* ---------- مهام وخط سير الوكلاء (workflow) ----------
+   منظور العميل: مهام منشأته فقط من جلسته (workflow.view)، ينشئ مهمة
+   لمنشأته، ويعتمد مرحلة بانتظار اعتماده أو يطلب تعديلها
+   (workflow.approve) — لا يغيّر غير ذلك.
+   منظور الأدمن/مدير العمليات والمحلل (workflow.manage): كل المهام،
+   إنشاء لأي منشأة، إضافة مراحل وإعادة إسناد وتحديث أي مرحلة.
+   منظور الموظف (workflow.view بلا manage): المسندة إليه مرحلة منها فقط،
+   ويحدّث مرحلته هو دون إعادة إسناد. غير المخوّل لتفاصيل مهمة يأخذ 404
+   بلا كشف وجودها. CSRF وmust_change مفروضان مركزيًا أعلى هذا الملف،
+   وحد المعدل والتدقيق وحدث الخط الزمني داخل كل معالج مغيّر. */
+
+/* تفاصيل مهمة كاملة: مراحل مرتبة، ملفات مرتبطة، آخر 300 حدث، تقاريرها */
+function da_wf_detail($pdo, $task) {
+    $stages = array();
+    foreach (da_all_rows($pdo,
+        'SELECT * FROM task_stages WHERE task_id = ? ORDER BY sort_order ASC, created_at ASC, id ASC',
+        array($task['id'])) as $r) {
+        $stages[] = da_map_task_stage($r);
+    }
+    $files = array();
+    foreach (da_all_rows($pdo,
+        'SELECT pf.*, tf.id AS task_file_id, tf.stage_id AS task_stage_id,
+                tf.created_at AS linked_at
+         FROM task_files tf JOIN project_files pf ON pf.id = tf.file_id
+         WHERE tf.task_id = ? ORDER BY tf.created_at ASC, tf.id ASC',
+        array($task['id'])) as $r) {
+        $mapped = da_map_project_file($r, false);
+        $mapped['task_file_id'] = $r['task_file_id'];
+        $mapped['stage_id'] = $r['task_stage_id'];
+        $mapped['linked_at'] = $r['linked_at'];
+        $files[] = $mapped;
+    }
+    $eventRows = da_all_rows($pdo,
+        'SELECT * FROM task_events WHERE task_id = ? ORDER BY id DESC LIMIT 300',
+        array($task['id']));
+    $events = array();
+    foreach (array_reverse($eventRows) as $r) $events[] = da_map_task_event($r);
+    $reports = array();
+    foreach (da_all_rows($pdo,
+        'SELECT * FROM reports WHERE task_id = ? ORDER BY published DESC, id DESC',
+        array($task['id'])) as $r) {
+        $reports[] = da_map_workflow_report($r);
+    }
+    return array(
+        'task' => da_map_task($task),
+        'stages' => $stages,
+        'files' => $files,
+        'events' => $events,
+        'reports' => $reports,
+    );
+}
+
+function da_wf_fetch_task($pdo, $taskId) {
+    return da_one($pdo,
+        'SELECT t.*, c.company AS client_company
+         FROM tasks t JOIN clients c ON c.id = t.client_id WHERE t.id = ?',
+        array($taskId));
+}
+
+function da_h_workflow_tasks($pdo) {
+    $user = da_require_user($pdo);
+    da_rate_limit($pdo, 'workflow_tasks', 120, 60, $user['id']);
+    da_require_workflow_schema($pdo);
+    if (!da_has_permission($pdo, $user, 'workflow.view')) {
+        da_error('دورك الحالي لا يملك صلاحية عرض مهام سير العمل (workflow.view).', 403);
+    }
+    $where = array();
+    $params = array();
+    $scope = '';
+    if (da_wf_is_client($user)) {
+        /* client_id من الجلسة حصرًا؛ أي مرسل في الرابط يُتجاهل */
+        $where[] = 't.client_id = ?';
+        $params[] = $user['client_id'];
+        $scope = 'client';
+    } elseif (da_wf_is_staff($user) && da_has_permission($pdo, $user, 'workflow.manage')) {
+        $scope = 'all';
+        if (isset($_GET['client_id']) && is_string($_GET['client_id'])
+            && trim($_GET['client_id']) !== '') {
+            $filterClient = da_file_uuid_param($_GET['client_id'], 'معرّف العميل');
+            if (da_one($pdo, 'SELECT id FROM clients WHERE id = ?',
+                    array($filterClient)) === null) {
+                da_error('العميل غير موجود.', 404);
+            }
+            $where[] = 't.client_id = ?';
+            $params[] = $filterClient;
+        }
+    } elseif (da_wf_is_staff($user)) {
+        /* فريق بلا manage: المسندة إليه مرحلة منها فقط */
+        $where[] = 'EXISTS (SELECT 1 FROM task_stages s
+                    WHERE s.task_id = t.id AND s.assignee_user_id = ?)';
+        $params[] = $user['id'];
+        $scope = 'assigned';
+        if (isset($_GET['client_id']) && is_string($_GET['client_id'])
+            && trim($_GET['client_id']) !== '') {
+            $where[] = 't.client_id = ?';
+            $params[] = da_file_uuid_param($_GET['client_id'], 'معرّف العميل');
+        }
+    } else {
+        da_error('دورك الحالي لا يملك صلاحية عرض مهام سير العمل (workflow.view).', 403);
+    }
+    $status = isset($_GET['status']) && is_string($_GET['status']) ? trim($_GET['status']) : '';
+    if ($status !== '') {
+        da_enum($status, da_wf_task_statuses(), 'حالة المهمة');
+        $where[] = 't.status = ?';
+        $params[] = $status;
+    }
+    $q = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
+    if ($q !== '') {
+        if (da_len($q) > 100) da_error('نص البحث طويل.', 400);
+        $escaped = str_replace(array('\\', '%', '_'), array('\\\\', '\\%', '\\_'), $q);
+        $where[] = "t.title LIKE ? ESCAPE '\\\\'";
+        $params[] = '%' . $escaped . '%';
+    }
+    $whereSql = ' WHERE ' . implode(' AND ', $where);
+    $page = isset($_GET['page']) && is_numeric($_GET['page']) ? (int) $_GET['page'] : 1;
+    $perPage = isset($_GET['per_page']) && is_numeric($_GET['per_page'])
+        ? (int) $_GET['per_page'] : 20;
+    if ($page < 1) $page = 1;
+    if ($perPage < 1) $perPage = 20;
+    if ($perPage > 100) $perPage = 100;
+    $countRow = da_one($pdo, 'SELECT COUNT(*) AS n FROM tasks t' . $whereSql, $params);
+    $total = $countRow === null ? 0 : (int) $countRow['n'];
+    $rows = da_all_rows($pdo,
+        'SELECT t.*, c.company AS client_company
+         FROM tasks t JOIN clients c ON c.id = t.client_id' . $whereSql
+        . ' ORDER BY t.updated_at DESC, t.id DESC LIMIT ' . $perPage
+        . ' OFFSET ' . (($page - 1) * $perPage),
+        $params);
+    /* مراحل مهام الصفحة باستعلام واحد */
+    $stagesByTask = array();
+    if ($rows !== array()) {
+        $marks = array();
+        $ids = array();
+        foreach ($rows as $r) { $marks[] = '?'; $ids[] = $r['id']; }
+        foreach (da_all_rows($pdo,
+            'SELECT * FROM task_stages WHERE task_id IN (' . implode(', ', $marks) . ')
+             ORDER BY sort_order ASC, created_at ASC, id ASC', $ids) as $s) {
+            if (!isset($stagesByTask[$s['task_id']])) $stagesByTask[$s['task_id']] = array();
+            $stagesByTask[$s['task_id']][] = da_map_task_stage($s);
+        }
+    }
+    $tasks = array();
+    foreach ($rows as $r) {
+        $mapped = da_map_task($r);
+        $stages = isset($stagesByTask[$r['id']]) ? $stagesByTask[$r['id']] : array();
+        $done = 0;
+        foreach ($stages as $s) { if ($s['status'] === 'done') $done++; }
+        $mapped['stages'] = $stages;
+        $mapped['stages_count'] = count($stages);
+        $mapped['stages_done'] = $done;
+        $tasks[] = $mapped;
+    }
+    da_json(array(
+        'tasks' => $tasks, 'total' => $total, 'page' => $page,
+        'per_page' => $perPage, 'scope' => $scope,
+    ), 200);
+}
+
+function da_h_workflow_task_create($pdo) {
+    $user = da_require_user($pdo);
+    da_rate_limit($pdo, 'workflow_task_create', 30, 3600, $user['id']);
+    da_require_workflow_schema($pdo);
+    $body = da_body();
+    $fromClient = da_wf_is_client($user);
+    if ($fromClient) {
+        if (!da_has_permission($pdo, $user, 'workflow.view')) {
+            da_error('دورك الحالي لا يملك صلاحية إنشاء مهام سير العمل.', 403);
+        }
+        /* client_id من الجلسة حصرًا؛ أي مرسل يُتجاهل */
+        $clientId = $user['client_id'];
+        $client = da_one($pdo, 'SELECT * FROM clients WHERE id = ?', array($clientId));
+        if ($client === null) da_error('ما لقينا حسابك. تواصل مع العالم الرقمي.', 404);
+        da_require_active_client($client);
+    } elseif (da_wf_is_staff($user)
+        && da_has_permission($pdo, $user, 'workflow.manage')) {
+        if (!isset($body['client_id']) || !da_is_uuid($body['client_id'])) {
+            da_error('معرّف العميل غير صحيح.', 400);
+        }
+        $clientId = strtolower(trim($body['client_id']));
+        da_require_client_exists($pdo, $clientId);
+    } else {
+        da_error('إنشاء مهمة لمنشأة ثانية يحتاج صلاحية workflow.manage.', 403);
+    }
+
+    $title = da_str($body, 'title', 160, true);
+    $goal = da_str($body, 'goal', 2000, true);
+    $goalType = da_wf_goal_type($body, $title, $goal);
+    $dueDate = da_date($body, 'due_date', false);
+
+    if (isset($body['stages']) && $body['stages'] !== null) {
+        if (!is_array($body['stages']) || $body['stages'] === array()
+            || count($body['stages']) > 30) {
+            da_error('مراحل المهمة غير صحيحة: من مرحلة إلى 30 مرحلة.', 400);
+        }
+        $stages = array();
+        $i = 0;
+        foreach ($body['stages'] as $stageData) {
+            $i++;
+            $stages[] = da_wf_clean_stage($pdo, $stageData, $fromClient, $i * 10);
+        }
+    } else {
+        $stages = da_wf_suggested_stages($goalType, $dueDate);
+    }
+
+    $fileIds = array();
+    if (isset($body['file_ids']) && $body['file_ids'] !== null) {
+        if (!is_array($body['file_ids']) || count($body['file_ids']) > 50) {
+            da_error('قائمة الملفات غير صحيحة: حتى 50 ملفًا.', 400);
+        }
+        foreach ($body['file_ids'] as $fileId) {
+            if (!da_is_uuid($fileId)) da_error('معرّف ملف غير صحيح.', 400);
+            $fileIds[strtolower(trim($fileId))] = true;
+        }
+        $fileIds = array_keys($fileIds);
+    }
+
+    $taskId = da_uuid();
+    try {
+        $pdo->beginTransaction();
+        if ($fileIds !== array()) {
+            /* كل ملف لازم يخص نفس المنشأة، وإلا تفشل المهمة كلها بلا جزئي */
+            $marks = array();
+            foreach ($fileIds as $ignored) $marks[] = '?';
+            $owned = da_one($pdo,
+                'SELECT COUNT(*) AS n FROM project_files
+                 WHERE client_id = ? AND id IN (' . implode(', ', $marks) . ')',
+                array_merge(array($clientId), $fileIds));
+            if ($owned === null || (int) $owned['n'] !== count($fileIds)) {
+                $pdo->rollBack();
+                da_error('فيه ملف غير موجود أو لا يخص هذه المنشأة.', 400);
+            }
+        }
+        da_q($pdo,
+            'INSERT INTO tasks (id, client_id, title, goal, goal_type, status, due_date, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            array($taskId, $clientId, $title, $goal, $goalType, 'new', $dueDate, $user['id']));
+        foreach ($stages as $stage) {
+            da_q($pdo,
+                'INSERT INTO task_stages
+                   (id, task_id, client_id, sort_order, title, agent_key, agent_name,
+                    assignee_type, assignee_user_id, assignee_name, assignee_role,
+                    status, due_date, notes, output, started_at, completed_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                         CASE WHEN ? = ? THEN NOW() ELSE NULL END,
+                         CASE WHEN ? = ? THEN NOW() ELSE NULL END)',
+                array(da_uuid(), $taskId, $clientId, $stage['sort_order'], $stage['title'],
+                    $stage['agent_key'], $stage['agent_name'], $stage['assignee_type'],
+                    $stage['assignee_user_id'], $stage['assignee_name'], $stage['assignee_role'],
+                    $stage['status'], $stage['due_date'], $stage['notes'], $stage['output'],
+                    $stage['status'], 'running', $stage['status'], 'done'));
+        }
+        foreach ($fileIds as $fileId) {
+            da_q($pdo,
+                'INSERT INTO task_files (id, task_id, stage_id, client_id, file_id, added_by)
+                 VALUES (?, ?, NULL, ?, ?, ?)',
+                array(da_uuid(), $taskId, $clientId, $fileId, $user['id']));
+        }
+        da_wf_sync_task_status($pdo, $taskId);
+        da_wf_event($pdo, $taskId, null, $clientId, 'task_created',
+            'أُنشئت المهمة «' . $title . '» بـ' . count($stages) . ' مرحلة'
+            . ($fileIds !== array() ? ' و' . count($fileIds) . ' ملف مرتبط' : '') . '.',
+            $user);
+        if ($fileIds !== array()) {
+            da_wf_event($pdo, $taskId, null, $clientId, 'files_linked',
+                'رُبط ' . count($fileIds) . ' ملف من ملفات المنشأة بالمهمة.', $user);
+        }
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        da_error('تعذر إنشاء المهمة. تأكد من البيانات المرتبطة وجرّب مرة ثانية.', 500);
+    }
+    da_log($pdo, $user['name'], 'أنشأ مهمة سير عمل: ' . $title, $user['id']);
+    da_json(da_wf_detail($pdo, da_wf_fetch_task($pdo, $taskId)), 201);
+}
+
+function da_h_workflow_task($pdo) {
+    $user = da_require_user($pdo);
+    da_rate_limit($pdo, 'workflow_task_detail', 120, 60, $user['id']);
+    da_require_workflow_schema($pdo);
+    $id = da_file_uuid_param(
+        isset($_GET['id']) && is_string($_GET['id']) ? $_GET['id'] : '', 'معرّف المهمة');
+    $task = da_wf_fetch_task($pdo, $id);
+    /* فحص وصول صارم: غير المخوّل 404 مثل غير الموجود، بلا كشف وجودها */
+    if ($task === null || !da_wf_can_view_task($pdo, $user, $task)) {
+        da_error('المهمة غير موجودة.', 404);
+    }
+    da_json(da_wf_detail($pdo, $task), 200);
+}
+
+function da_h_workflow_stage_add($pdo) {
+    $user = da_require_user($pdo);
+    da_rate_limit($pdo, 'workflow_stage_add', 60, 3600, $user['id']);
+    da_require_workflow_schema($pdo);
+    if (!da_wf_is_staff($user) || !da_has_permission($pdo, $user, 'workflow.manage')) {
+        da_error('إضافة مرحلة تحتاج صلاحية workflow.manage.', 403);
+    }
+    $body = da_body();
+    if (!isset($body['task_id']) || !da_is_uuid($body['task_id'])) {
+        da_error('معرّف المهمة غير صحيح.', 400);
+    }
+    $taskId = strtolower(trim($body['task_id']));
+    $task = da_wf_fetch_task($pdo, $taskId);
+    if ($task === null) da_error('المهمة غير موجودة.', 404);
+    $stageData = isset($body['stage']) && is_array($body['stage']) ? $body['stage'] : $body;
+    $maxRow = da_one($pdo,
+        'SELECT COALESCE(MAX(sort_order), 0) AS m FROM task_stages WHERE task_id = ?',
+        array($taskId));
+    $stage = da_wf_clean_stage($pdo, $stageData, false,
+        ($maxRow === null ? 0 : (int) $maxRow['m']) + 10);
+    $stageId = da_uuid();
+    try {
+        $pdo->beginTransaction();
+        $locked = da_one($pdo, 'SELECT id FROM tasks WHERE id = ? FOR UPDATE', array($taskId));
+        if ($locked === null) {
+            $pdo->rollBack();
+            da_error('المهمة غير موجودة.', 404);
+        }
+        da_q($pdo,
+            'INSERT INTO task_stages
+               (id, task_id, client_id, sort_order, title, agent_key, agent_name,
+                assignee_type, assignee_user_id, assignee_name, assignee_role,
+                status, due_date, notes, output, started_at, completed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                     CASE WHEN ? = ? THEN NOW() ELSE NULL END,
+                     CASE WHEN ? = ? THEN NOW() ELSE NULL END)',
+            array($stageId, $taskId, $task['client_id'], $stage['sort_order'], $stage['title'],
+                $stage['agent_key'], $stage['agent_name'], $stage['assignee_type'],
+                $stage['assignee_user_id'], $stage['assignee_name'], $stage['assignee_role'],
+                $stage['status'], $stage['due_date'], $stage['notes'], $stage['output'],
+                $stage['status'], 'running', $stage['status'], 'done'));
+        da_wf_sync_task_status($pdo, $taskId);
+        da_wf_event($pdo, $taskId, $stageId, $task['client_id'], 'stage_added',
+            'أُضيفت مرحلة «' . $stage['title'] . '» إلى المهمة.', $user);
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        da_error('تعذر إضافة المرحلة. جرّب مرة ثانية.', 500);
+    }
+    da_log($pdo, $user['name'],
+        'أضاف مرحلة سير عمل: ' . $stage['title'], $user['id']);
+    $stageRow = da_one($pdo, 'SELECT * FROM task_stages WHERE id = ?', array($stageId));
+    da_json(array(
+        'stage' => da_map_task_stage($stageRow),
+        'detail' => da_wf_detail($pdo, da_wf_fetch_task($pdo, $taskId)),
+    ), 201);
+}
+
+function da_h_workflow_stage_update($pdo) {
+    $user = da_require_user($pdo);
+    da_rate_limit($pdo, 'workflow_stage_update', 120, 3600, $user['id']);
+    da_require_workflow_schema($pdo);
+    $body = da_body();
+    $rawId = isset($body['stage_id']) ? $body['stage_id']
+        : (isset($body['id']) ? $body['id'] : null);
+    if (!da_is_uuid($rawId)) da_error('معرّف المرحلة غير صحيح.', 400);
+    $stageId = strtolower(trim($rawId));
+    $stage = da_one($pdo,
+        'SELECT s.*, t.title AS task_title FROM task_stages s
+         JOIN tasks t ON t.id = s.task_id WHERE s.id = ?',
+        array($stageId));
+    if ($stage === null) da_error('المرحلة غير موجودة.', 404);
+
+    $isClient = da_wf_is_client($user);
+    $manage = da_wf_is_staff($user) && da_has_permission($pdo, $user, 'workflow.manage');
+    /* المشاهد عرض فقط حتى لو أُسندت إليه مرحلة بالخطأ */
+    $assigned = da_wf_is_staff($user) && !$manage
+        && $stage['assignee_user_id'] === $user['id']
+        && (!isset($user['role_key']) || $user['role_key'] !== 'viewer')
+        && da_has_permission($pdo, $user, 'workflow.view');
+    if ($isClient && $stage['client_id'] !== $user['client_id']) {
+        da_error('المرحلة غير موجودة.', 404);
+    }
+    if (!$isClient && !$manage && !$assigned) {
+        da_error('المرحلة غير موجودة.', 404);
+    }
+
+    $comment = da_str($body, 'comment', 2000, false);
+    $changes = array();
+    $eventType = 'stage_updated';
+    $summary = array();
+
+    if ($isClient) {
+        /* العميل: اعتماد awaiting_client إلى done، أو طلب تعديل إلى
+           running بتعليق إلزامي، وبصلاحية workflow.approve فقط */
+        if (!da_has_permission($pdo, $user, 'workflow.approve')) {
+            da_error('دورك الحالي لا يملك صلاحية اعتماد مراحل المهام (workflow.approve).', 403);
+        }
+        foreach (array('due_date', 'output', 'assignee_type', 'assignee_user_id',
+            'assignee_name', 'assignee_role', 'agent_key', 'agent_name', 'title') as $field) {
+            if (array_key_exists($field, $body)) {
+                da_error('العميل يعتمد المرحلة أو يطلب تعديلها فقط، ولا يغيّر بقية حقولها.', 403);
+            }
+        }
+        if ($comment === '' && isset($body['notes'])) {
+            $comment = da_str($body, 'notes', 2000, false);
+        }
+        $status = da_str($body, 'status', 20, true);
+        da_enum($status, array('done', 'running'), 'قرار الاعتماد');
+        if ($stage['status'] !== 'awaiting_client') {
+            da_error('هذه المرحلة ليست بانتظار اعتمادك الآن.', 409);
+        }
+        if ($status === 'running' && $comment === '') {
+            da_error('اكتب ملاحظة التعديل المطلوب حتى يعرف الفريق وش يعدّل.', 400);
+        }
+        $changes['status'] = $status;
+        $eventType = $status === 'done' ? 'stage_approved' : 'stage_changes_requested';
+        $summary[] = $status === 'done'
+            ? 'اعتمد العميل مرحلة «' . $stage['title'] . '».'
+            : 'طلب العميل تعديل مرحلة «' . $stage['title'] . '» وأعادها للتنفيذ.';
+    } else {
+        /* فريق: manage الكل، والمسند إليه مرحلته دون إعادة إسناد */
+        if (array_key_exists('status', $body)) {
+            $status = da_str($body, 'status', 20, true);
+            da_enum($status, da_wf_stage_statuses(), 'حالة المرحلة');
+            if ($status !== $stage['status']) {
+                $changes['status'] = $status;
+                $eventType = 'stage_status';
+                $summary[] = 'حالة مرحلة «' . $stage['title'] . '» من '
+                    . da_wf_status_label($stage['status']) . ' إلى '
+                    . da_wf_status_label($status) . '.';
+            }
+        }
+        if (array_key_exists('due_date', $body)) {
+            $due = ($body['due_date'] === null || $body['due_date'] === '')
+                ? null : da_date($body, 'due_date', false);
+            if ($due !== $stage['due_date']) {
+                $changes['due_date'] = $due;
+                $summary[] = 'موعد مرحلة «' . $stage['title'] . '» صار '
+                    . ($due === null ? 'بدون موعد' : $due) . '.';
+            }
+        }
+        if (array_key_exists('notes', $body)) {
+            $notes = da_str($body, 'notes', 2000, false) ?: null;
+            if ($notes !== $stage['notes']) {
+                $changes['notes'] = $notes;
+                $summary[] = 'حُدّثت ملاحظات مرحلة «' . $stage['title'] . '».';
+            }
+        }
+        if (array_key_exists('output', $body)) {
+            $output = da_str($body, 'output', 20000, false) ?: null;
+            if ($output !== $stage['output']) {
+                $changes['output'] = $output;
+                $summary[] = 'حُدّثت مخرجات مرحلة «' . $stage['title'] . '».';
+            }
+        }
+        $reassignFields = array('title', 'assignee_type', 'assignee_user_id',
+            'assignee_name', 'assignee_role', 'agent_key', 'agent_name');
+        $wantsReassign = false;
+        foreach ($reassignFields as $field) {
+            if (!array_key_exists($field, $body)) continue;
+            $sent = $body[$field];
+            if ($field === 'assignee_user_id') {
+                $sentNorm = ($sent === null || $sent === '') ? null
+                    : (is_string($sent) ? strtolower(trim($sent)) : $sent);
+                if ($sentNorm !== $stage['assignee_user_id']) $wantsReassign = true;
+            } elseif (is_string($sent) && trim($sent) !== (string) $stage[$field]) {
+                $wantsReassign = true;
+            } elseif ($sent === null && $stage[$field] !== null) {
+                $wantsReassign = true;
+            }
+        }
+        if ($wantsReassign && !$manage) {
+            da_error('الموظف المسند إليه يحدّث مرحلته فقط ولا يعيد إسنادها.', 403);
+        }
+        if ($manage && $wantsReassign) {
+            if (array_key_exists('title', $body)) {
+                $changes['title'] = da_str($body, 'title', 160, true);
+            }
+            $type = array_key_exists('assignee_type', $body)
+                ? da_str($body, 'assignee_type', 10, true) : $stage['assignee_type'];
+            da_enum($type, array('agent', 'human'), 'نوع المسند إليه');
+            $changes['assignee_type'] = $type;
+            $assigneeUserId = $stage['assignee_user_id'];
+            if (array_key_exists('assignee_user_id', $body)) {
+                if ($body['assignee_user_id'] === null || $body['assignee_user_id'] === '') {
+                    $assigneeUserId = null;
+                } else {
+                    if (!da_is_uuid($body['assignee_user_id'])) {
+                        da_error('معرّف المستخدم المسند إليه غير صحيح.', 400);
+                    }
+                    if ($type !== 'human') {
+                        da_error('إسناد حساب موظف يحتاج assignee_type بقيمة human.', 400);
+                    }
+                    $assigneeUserId = strtolower(trim($body['assignee_user_id']));
+                    $assignee = da_wf_assignee_user($pdo, $assigneeUserId);
+                    if (!array_key_exists('assignee_name', $body)) {
+                        $changes['assignee_name'] = $assignee['name'];
+                    }
+                    if (!array_key_exists('assignee_role', $body)) {
+                        $changes['assignee_role'] = $assignee['role_key'];
+                    }
+                }
+            }
+            if ($type === 'agent') $assigneeUserId = null;
+            $changes['assignee_user_id'] = $assigneeUserId;
+            foreach (array('assignee_name', 'assignee_role', 'agent_name') as $field) {
+                if (array_key_exists($field, $body)) {
+                    $changes[$field] = da_str($body, $field, 80, false) ?: null;
+                }
+            }
+            if (array_key_exists('agent_key', $body)) {
+                $agentKey = da_str($body, 'agent_key', 50, false);
+                if ($agentKey !== '' && !preg_match('/^[a-z0-9_-]{1,50}$/', $agentKey)) {
+                    da_error('مفتاح الوكيل حروف إنجليزية صغيرة وأرقام وشرطات فقط.', 400);
+                }
+                $changes['agent_key'] = $agentKey === '' ? null : $agentKey;
+            }
+            $mergedName = isset($changes['assignee_name'])
+                ? $changes['assignee_name'] : $stage['assignee_name'];
+            $mergedAgentKey = isset($changes['agent_key'])
+                ? $changes['agent_key'] : $stage['agent_key'];
+            $mergedAgentName = isset($changes['agent_name'])
+                ? $changes['agent_name'] : $stage['agent_name'];
+            if ($type === 'human' && $assigneeUserId === null && empty($mergedName)) {
+                da_error('مرحلة المسند البشري تحتاج حساب موظف أو assignee_name.', 400);
+            }
+            if ($type === 'agent' && empty($mergedAgentKey) && empty($mergedAgentName)) {
+                da_error('مرحلة الوكيل تحتاج agent_key أو agent_name.', 400);
+            }
+            $summary[] = 'أُعيد إسناد مرحلة «' . $stage['title'] . '».';
+        }
+        if ($changes === array() && $comment === '') {
+            da_error('ما وصل تغيير لحفظه في المرحلة.', 400);
+        }
+        if ($changes === array()) $eventType = 'stage_comment';
+    }
+    if ($comment !== '') $summary[] = $comment;
+
+    try {
+        $pdo->beginTransaction();
+        $locked = da_one($pdo, 'SELECT * FROM task_stages WHERE id = ? FOR UPDATE',
+            array($stageId));
+        if ($locked === null) {
+            $pdo->rollBack();
+            da_error('المرحلة غير موجودة.', 404);
+        }
+        /* إعادة فحص الحاسم داخل القفل: اعتماد العميل وإسناد الموظف */
+        if ($isClient && $locked['status'] !== 'awaiting_client') {
+            $pdo->rollBack();
+            da_error('هذه المرحلة ليست بانتظار اعتمادك الآن.', 409);
+        }
+        if ($assigned && $locked['assignee_user_id'] !== $user['id']) {
+            $pdo->rollBack();
+            da_error('المرحلة غير موجودة.', 404);
+        }
+        if ($changes !== array()) {
+            $sets = array();
+            $params = array();
+            foreach ($changes as $col => $value) {
+                $sets[] = '`' . $col . '` = ?';
+                $params[] = $value;
+            }
+            if (isset($changes['status'])) {
+                if ($changes['status'] === 'running') {
+                    $sets[] = 'started_at = COALESCE(started_at, NOW())';
+                }
+                $sets[] = $changes['status'] === 'done'
+                    ? 'completed_at = COALESCE(completed_at, NOW())'
+                    : 'completed_at = NULL';
+            }
+            $sets[] = 'updated_at = NOW()';
+            $params[] = $stageId;
+            da_q($pdo,
+                'UPDATE task_stages SET ' . implode(', ', $sets) . ' WHERE id = ?', $params);
+        }
+        da_wf_sync_task_status($pdo, $stage['task_id']);
+        da_wf_event($pdo, $stage['task_id'], $stageId, $stage['client_id'],
+            $eventType, implode(' ', $summary), $user);
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        da_error('تعذر تحديث المرحلة. جرّب مرة ثانية.', 500);
+    }
+    da_log($pdo, $user['name'],
+        'حدّث مرحلة سير عمل: ' . $stage['title'], $user['id']);
+    $stageRow = da_one($pdo, 'SELECT * FROM task_stages WHERE id = ?', array($stageId));
+    da_json(array(
+        'stage' => da_map_task_stage($stageRow),
+        'detail' => da_wf_detail($pdo, da_wf_fetch_task($pdo, $stage['task_id'])),
+    ), 200);
+}
+
+function da_h_workflow_report($pdo) {
+    $user = da_require_user($pdo);
+    da_rate_limit($pdo, 'workflow_report', 60, 3600, $user['id']);
+    da_require_workflow_schema($pdo);
+    if (!da_wf_is_staff($user)
+        || (!da_has_permission($pdo, $user, 'reports.manage')
+            && !da_has_permission($pdo, $user, 'workflow.manage'))) {
+        da_error('حفظ تقرير سير عمل يحتاج صلاحية reports.manage أو workflow.manage.', 403);
+    }
+    $body = da_body();
+    $title = da_str($body, 'title', 140, true);
+    $kind = da_str($body, 'kind', 20, false);
+    if ($kind === '') $kind = 'dashboard';
+    $url = da_str($body, 'url', 500, false);
+    if ($url !== '') {
+        $parts = parse_url($url);
+        if ($parts === false || !isset($parts['scheme']) || $parts['scheme'] !== 'https'
+            || empty($parts['host'])) {
+            da_error('رابط التقرير لازم يبدأ بـ https://.', 400);
+        }
+    }
+    $note = da_str($body, 'note', 10000, false);
+    if ($note === '') $note = da_str($body, 'output', 10000, false);
+    $period = da_month_value($body, 'period', false);
+    $published = da_date($body, 'published', false);
+    if ($published === null) $published = date('Y-m-d');
+    $outputData = null;
+    if (isset($body['data']) && $body['data'] !== null) {
+        if (!is_array($body['data'])) {
+            da_error('حمولة التقرير data لازم تكون كائنًا أو قائمة JSON.', 400);
+        }
+        $outputData = json_encode($body['data'], JSON_UNESCAPED_UNICODE);
+        if ($outputData === false || strlen($outputData) > 200000) {
+            da_error('حمولة التقرير أكبر من المسموح (200 ألف بايت).', 413);
+        }
+    }
+
+    /* الربط: مرحلة تحدد مهمتها ومنشأتها، ومهمة تحدد منشأتها، وأي تعارض
+       بين المرسل والمشتق يُرفض بدل ربط تقرير بمنشأة ثانية صامتًا */
+    $taskId = null;
+    $stageId = null;
+    $clientId = null;
+    if (isset($body['stage_id']) && $body['stage_id'] !== null && $body['stage_id'] !== '') {
+        if (!da_is_uuid($body['stage_id'])) da_error('معرّف المرحلة غير صحيح.', 400);
+        $stageId = strtolower(trim($body['stage_id']));
+        $stage = da_one($pdo, 'SELECT * FROM task_stages WHERE id = ?', array($stageId));
+        if ($stage === null) da_error('المرحلة غير موجودة.', 404);
+        $taskId = $stage['task_id'];
+        $clientId = $stage['client_id'];
+    }
+    if (isset($body['task_id']) && $body['task_id'] !== null && $body['task_id'] !== '') {
+        if (!da_is_uuid($body['task_id'])) da_error('معرّف المهمة غير صحيح.', 400);
+        $sentTaskId = strtolower(trim($body['task_id']));
+        if ($taskId !== null && $sentTaskId !== $taskId) {
+            da_error('المرحلة لا تخص المهمة المرسلة.', 400);
+        }
+        $task = da_wf_fetch_task($pdo, $sentTaskId);
+        if ($task === null) da_error('المهمة غير موجودة.', 404);
+        $taskId = $sentTaskId;
+        $clientId = $task['client_id'];
+    }
+    if (isset($body['client_id']) && $body['client_id'] !== null && $body['client_id'] !== '') {
+        if (!da_is_uuid($body['client_id'])) da_error('معرّف العميل غير صحيح.', 400);
+        $sentClientId = strtolower(trim($body['client_id']));
+        if ($clientId !== null && $sentClientId !== $clientId) {
+            da_error('المنشأة المرسلة لا تطابق منشأة المهمة أو المرحلة.', 400);
+        }
+        $clientId = $sentClientId;
+    }
+    if ($clientId === null) {
+        da_error('حدّد منشأة التقرير client_id أو اربطه بمهمة أو مرحلة.', 400);
+    }
+    da_require_client_exists($pdo, $clientId);
+
+    $reportId = da_uuid();
+    try {
+        $pdo->beginTransaction();
+        da_q($pdo,
+            'INSERT INTO reports
+               (id, client_id, task_id, stage_id, title, kind, url, note, output_data, period, published)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            array($reportId, $clientId, $taskId, $stageId, $title, $kind,
+                $url === '' ? null : $url, $note === '' ? null : $note,
+                $outputData, $period, $published));
+        if ($taskId !== null) {
+            da_wf_event($pdo, $taskId, $stageId, $clientId, 'report_added',
+                'حُفظ تقرير «' . $title . '» وربط بالمهمة'
+                . ($stageId !== null ? ' ومرحلتها' : '') . '.', $user);
+            da_q($pdo, 'UPDATE tasks SET updated_at = NOW() WHERE id = ?', array($taskId));
+        }
+        $pdo->commit();
+    } catch (PDOException $e) {
+        if ($pdo->inTransaction()) $pdo->rollBack();
+        da_error('تعذر حفظ التقرير. جرّب مرة ثانية.', 500);
+    }
+    da_log($pdo, $user['name'], 'حفظ تقرير سير عمل: ' . $title, $user['id']);
+    $reportRow = da_one($pdo, 'SELECT * FROM reports WHERE id = ?', array($reportId));
+    da_json(array(
+        'report' => da_map_workflow_report($reportRow),
+        'detail' => $taskId === null ? null
+            : da_wf_detail($pdo, da_wf_fetch_task($pdo, $taskId)),
+    ), 201);
 }

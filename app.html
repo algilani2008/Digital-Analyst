@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&family=Readex+Pro:wght@500;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
 <link rel="stylesheet" href="assets/saas.css">
+<link rel="stylesheet" href="assets/workflow.css">
 </head><body>
 <a class="skip" href="#top">تخطَّ إلى المحتوى</a>
 <header class="topbar">
@@ -41,6 +42,12 @@
       <button type="button" role="tab" id="tabLogin" aria-selected="true">تسجيل الدخول</button>
       <button type="button" role="tab" id="tabRegister" aria-selected="false">تسجيل منشأة جديدة</button>
     </div>
+
+    <section class="card auth-card wide" aria-labelledby="wfDemoTitle">
+      <h2 id="wfDemoTitle">خط سير الوكلاء واستوديو الداشبورد</h2>
+      <p class="hint" style="text-align:start">داخل مساحة منشأتك ستجد «خط سير مهامي» بمراحل موزعة على وكلاء العالم الرقمي الـ19 واعتمادك لكل مرحلة، و«استوديو الداشبورد» لبناء داشبورد من ملفات Excel/CSV وتصديره. البيانات التجريبية تحتاج جلسة منشأة أولًا.</p>
+      <button type="button" class="btn btn-gold" data-wf-demo="client">بيانات تجريبية: مهمة داشبورد كاملة</button>
+    </section>
 
     <form id="loginForm" class="card auth-card" autocomplete="on">
       <h2>تسجيل الدخول</h2>
@@ -204,6 +211,16 @@
       <div id="projectsBox"></div>
     </section>
 
+    <section class="card" aria-labelledby="wfTitle">
+      <h2 id="wfTitle">خط سير مهامي</h2>
+      <div id="wfClientBox"></div>
+    </section>
+
+    <section class="card" aria-labelledby="studioTitle">
+      <h2 id="studioTitle">استوديو الداشبورد</h2>
+      <div id="wfStudioBox"></div>
+    </section>
+
     <section class="card" aria-labelledby="filesTitle">
       <h2 id="filesTitle">ملفات المشروع</h2>
       <div class="demo-banner file-warning" role="note">
@@ -250,6 +267,7 @@
   </div>
 </footer>
 <script src="assets/vendor/xlsx-0.20.3.full.min.js"></script>
+<script src="assets/workflow.js"></script>
 <script src="assets/saas.js"></script>
 <script src="assets/pwa.js"></script>
 </body></html>

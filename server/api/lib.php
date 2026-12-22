@@ -1042,3 +1042,372 @@ function da_map_project_file($r, $includeClient) {
     if ($includeClient) $out['client_id'] = $r['client_id'];
     return $out;
 }
+
+/* ---------- مهام وخط سير الوكلاء (workflow) ----------
+   مهمة مملوكة لمنشأة (client_id) ومراحل مسندة لوكلاء أو بشر، وخط زمني
+   أحداث، وربط ملفات مشاريع وتقارير. الملكية والصلاحية تُفرضان في
+   index.php؛ هنا القوالب والتحقق والتحويل واشتقاق الحالة فقط. */
+
+function da_wf_goal_types() {
+    return array('general', 'dashboard', 'report', 'feasibility',
+        'website', 'hr_gov', 'content', 'finance');
+}
+
+function da_wf_stage_statuses() {
+    return array('waiting', 'running', 'awaiting_client', 'done', 'blocked');
+}
+
+function da_wf_task_statuses() {
+    return array('new', 'in_progress', 'awaiting_client', 'blocked', 'done');
+}
+
+function da_wf_status_label($status) {
+    $labels = array(
+        'new' => 'جديدة', 'waiting' => 'بانتظار البدء', 'running' => 'قيد التنفيذ',
+        'awaiting_client' => 'بانتظار اعتماد العميل', 'done' => 'منجزة',
+        'blocked' => 'متعثرة', 'in_progress' => 'قيد التنفيذ',
+    );
+    return isset($labels[$status]) ? $labels[$status] : $status;
+}
+
+function da_is_uuid($value) {
+    return is_string($value)
+        && preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/', trim($value)) === 1;
+}
+
+/* عميل منشأة: حساب client مرتبط بمنشأة. فريق: مالك، أو حساب بلا منشأة
+   ودوره ليس client (محلل/دعم/محاسب/مشاهد/مدير عمليات). حساب client بلا
+   منشأة ودور client مكسور الإعداد فلا هو عميل ولا فريق. */
+function da_wf_is_client($user) {
+    return $user['role'] === 'client' && !empty($user['client_id']);
+}
+
+function da_wf_is_staff($user) {
+    if ($user['role'] === 'owner') return true;
+    if (!empty($user['client_id'])) return false;
+    $roleKey = isset($user['role_key']) ? $user['role_key'] : 'client';
+    return $roleKey !== 'client';
+}
+
+/* جداول workflow وأعمدة ربط التقارير لازم تكون مرحّلة؛ غيابها 503 صريح
+   بدل حفظ ناقص أو خطأ SQL مكشوف (انظر ترحيل schema.sql وAPI.md). */
+function da_require_workflow_schema($pdo) {
+    foreach (array('tasks', 'task_stages', 'task_events', 'task_files') as $table) {
+        if (!da_has_table($pdo, $table)) {
+            da_error('الخادم غير مهيأ لمهام سير العمل بعد: حدّث قاعدة البيانات بملف schema.sql الأخير.', 503);
+        }
+    }
+    foreach (array('task_id', 'stage_id', 'output_data') as $column) {
+        if (!da_has_column($pdo, 'reports', $column)) {
+            da_error('الخادم غير مهيأ لمهام سير العمل بعد: حدّث قاعدة البيانات بملف schema.sql الأخير وشغّل ترحيل أعمدة التقارير المعلّق فيه.', 503);
+        }
+    }
+}
+
+/* هل يقدر المستخدم يشوف مهمة بعينها؟ عميل: منشأته وبصلاحية workflow.view.
+   فريق: workflow.view ومعها workflow.manage للكل، وبدون manage المسندة
+   إليه مرحلة منها فقط. غير ذلك false ويرد المعالج 404 بلا كشف وجودها. */
+function da_wf_can_view_task($pdo, $user, $task) {
+    if (!da_has_permission($pdo, $user, 'workflow.view')) return false;
+    if (da_wf_is_client($user)) return $task['client_id'] === $user['client_id'];
+    if (!da_wf_is_staff($user)) return false;
+    if (da_has_permission($pdo, $user, 'workflow.manage')) return true;
+    $row = da_one($pdo,
+        'SELECT COUNT(*) AS n FROM task_stages WHERE task_id = ? AND assignee_user_id = ?',
+        array($task['id'], $user['id']));
+    return $row !== null && (int) $row['n'] > 0;
+}
+
+/* مراحل مقترحة حسب نوع الهدف؛ agent_key أسماء مقترحة لا سجل وكلاء ملزم،
+   ومرحلة الاعتماد بشرية باسم العميل. كلها waiting: لا ندّعي بدء عمل لم يبدأ. */
+function da_wf_templates() {
+    $approval = array('اعتماد العميل والتسليم', null, null, 'human', 'العميل', 'اعتماد وتسليم');
+    return array(
+        'dashboard' => array(
+            array('جمع البيانات والتحقق منها', 'data_bi', 'وكيل البيانات وذكاء الأعمال', 'agent', null, null),
+            array('تصميم المؤشرات ولوحة المتابعة', 'data_bi', 'وكيل البيانات وذكاء الأعمال', 'agent', null, null),
+            array('مراجعة الجودة والأرقام', 'quality', 'وكيل الجودة والتدقيق', 'agent', null, null),
+            $approval,
+        ),
+        'report' => array(
+            array('جمع البيانات وتنظيفها', 'data_bi', 'وكيل البيانات وذكاء الأعمال', 'agent', null, null),
+            array('التحليل واستخراج النتائج', 'data_bi', 'وكيل البيانات وذكاء الأعمال', 'agent', null, null),
+            array('إعداد التقرير والتوصيات', 'data_bi', 'وكيل البيانات وذكاء الأعمال', 'agent', null, null),
+            $approval,
+        ),
+        'feasibility' => array(
+            array('جمع بيانات السوق والتكاليف', 'finance', 'وكيل المالية والتسعير', 'agent', null, null),
+            array('بناء النموذج المالي والافتراضات', 'finance', 'وكيل المالية والتسعير', 'agent', null, null),
+            array('مراجعة الجودة والمخاطر', 'quality', 'وكيل الجودة والتدقيق', 'agent', null, null),
+            $approval,
+        ),
+        'website' => array(
+            array('تحديد المتطلبات والمحتوى', 'product', 'وكيل إدارة المنتج', 'agent', null, null),
+            array('التصميم والهوية', 'ux_brand', 'وكيل تجربة المستخدم والهوية', 'agent', null, null),
+            array('التطوير والربط', 'apps_web', 'وكيل التطبيقات والمواقع', 'agent', null, null),
+            array('الاختبار والإطلاق', 'quality', 'وكيل الجودة والتدقيق', 'agent', null, null),
+            $approval,
+        ),
+        'hr_gov' => array(
+            array('مراجعة المتطلبات والجهات المعنية', 'hr_gov', 'وكيل الموارد البشرية والجهات الحكومية', 'agent', null, null),
+            array('تجهيز المستندات والبيانات', 'hr_gov', 'وكيل الموارد البشرية والجهات الحكومية', 'agent', null, null),
+            array('التنفيذ والمتابعة مع الجهة', 'hr_gov', 'وكيل الموارد البشرية والجهات الحكومية', 'agent', null, null),
+            $approval,
+        ),
+        'content' => array(
+            array('بحث الموضوع والاتجاهات', 'content', 'وكيل المحتوى والاتجاهات', 'agent', null, null),
+            array('إعداد المحتوى', 'content', 'وكيل المحتوى والاتجاهات', 'agent', null, null),
+            array('مراجعة الجودة', 'quality', 'وكيل الجودة والتدقيق', 'agent', null, null),
+            $approval,
+        ),
+        'finance' => array(
+            array('جمع البيانات المالية', 'finance', 'وكيل المالية والتسعير', 'agent', null, null),
+            array('التحليل والتسعير', 'finance', 'وكيل المالية والتسعير', 'agent', null, null),
+            array('مراجعة الجودة والأرقام', 'quality', 'وكيل الجودة والتدقيق', 'agent', null, null),
+            $approval,
+        ),
+        'general' => array(
+            array('فهم الهدف وجمع المعلومات', 'ops', 'وكيل إدارة العمليات', 'agent', null, null),
+            array('التنفيذ', 'ops', 'وكيل إدارة العمليات', 'agent', null, null),
+            array('مراجعة الجودة', 'quality', 'وكيل الجودة والتدقيق', 'agent', null, null),
+            $approval,
+        ),
+    );
+}
+
+/* نوع الهدف من حقل صريح، وإلا كلمات مفتاحية في العنوان/الهدف، وإلا general */
+function da_wf_goal_type($data, $title, $goal) {
+    $explicit = da_str($data, 'goal_type', 20, false);
+    if ($explicit !== '') return da_enum($explicit, da_wf_goal_types(), 'نوع الهدف');
+    $text = $title . ' ' . $goal;
+    $rules = array(
+        'feasibility' => array('جدوى', 'feasibility'),
+        'dashboard' => array('لوحة', 'داشبورد', 'dashboard', 'مؤشرات', 'kpi'),
+        'website' => array('موقع', 'تطبيق', 'website', 'متجر إلكتروني'),
+        'hr_gov' => array('موارد بشرية', 'سعودة', 'قوى', 'مقيم', 'ترخيص', 'بلدي', 'حكومي', 'إقامات'),
+        'content' => array('محتوى', 'تسويق', 'منشورات', 'content'),
+        'finance' => array('تسعير', 'تكاليف', 'ميزانية', 'finance'),
+        'report' => array('تقرير', 'تحليل مبيعات', 'report'),
+    );
+    foreach ($rules as $type => $words) {
+        foreach ($words as $word) {
+            if (stripos($text, $word) !== false) return $type;
+        }
+    }
+    return 'general';
+}
+
+function da_wf_suggested_stages($goalType, $taskDueDate) {
+    $templates = da_wf_templates();
+    $rows = isset($templates[$goalType]) ? $templates[$goalType] : $templates['general'];
+    $stages = array();
+    $count = count($rows);
+    for ($i = 0; $i < $count; $i++) {
+        $r = $rows[$i];
+        $stages[] = array(
+            'sort_order' => ($i + 1) * 10,
+            'title' => $r[0],
+            'agent_key' => $r[1],
+            'agent_name' => $r[2],
+            'assignee_type' => $r[3],
+            'assignee_user_id' => null,
+            'assignee_name' => $r[4],
+            'assignee_role' => $r[5],
+            'status' => 'waiting',
+            /* موعد المهمة يروح لمرحلة الاعتماد الأخيرة؛ الوسيطة يضبطها الفريق */
+            'due_date' => $i === $count - 1 ? $taskDueDate : null,
+            'notes' => null,
+            'output' => null,
+        );
+    }
+    return $stages;
+}
+
+/* مسند بشري بحساب: لازم مستخدم فريق نشط (مالك أو بلا منشأة)، لا حساب
+   عميل منشأة. يرجع صف المستخدم أو يوقف بخطأ عربي. */
+function da_wf_assignee_user($pdo, $userId) {
+    $roleKeyCol = da_has_column($pdo, 'users', 'role_key') ? ', role_key' : '';
+    $row = da_one($pdo,
+        'SELECT id, name, role, client_id, active' . $roleKeyCol . ' FROM users WHERE id = ?',
+        array($userId));
+    if ($row === null || (int) $row['active'] !== 1
+        || !($row['role'] === 'owner' || empty($row['client_id']))) {
+        da_error('المستخدم المسند إليه غير موجود أو ليس من فريق العمل.', 400);
+    }
+    if (!isset($row['role_key'])) $row['role_key'] = $row['role'] === 'owner' ? 'owner' : 'client';
+    return $row;
+}
+
+/* ينظّف مرحلة كاملة للإنشاء/الإضافة ويرجع أعمدتها. مرحلة يرسلها عميل
+   تُقيَّد: حالتها waiting، بلا مخرجات، وبلا إسناد لحساب موظف — العميل
+   يقترح الخطوات ولا يدّعي إنجازها ولا يسند فريقنا. */
+function da_wf_clean_stage($pdo, $data, $fromClient, $defaultOrder) {
+    if (!is_array($data)) da_error('بيانات المرحلة غير صحيحة.', 400);
+    $order = $defaultOrder;
+    if (isset($data['sort_order']) && $data['sort_order'] !== '' && $data['sort_order'] !== null) {
+        $num = da_num($data, 'sort_order', true, 0, 100000);
+        $order = (int) floor($num);
+    }
+    $agentKey = da_str($data, 'agent_key', 50, false);
+    if ($agentKey !== '' && !preg_match('/^[a-z0-9_-]{1,50}$/', $agentKey)) {
+        da_error('مفتاح الوكيل حروف إنجليزية صغيرة وأرقام وشرطات فقط.', 400);
+    }
+    $type = da_str($data, 'assignee_type', 10, false);
+    if ($type === '') $type = 'agent';
+    da_enum($type, array('agent', 'human'), 'نوع المسند إليه');
+    $status = da_str($data, 'status', 20, false);
+    if ($status === '') $status = 'waiting';
+    da_enum($status, da_wf_stage_statuses(), 'حالة المرحلة');
+
+    $assigneeUserId = null;
+    $assigneeName = da_str($data, 'assignee_name', 80, false);
+    $assigneeRole = da_str($data, 'assignee_role', 80, false);
+    if (isset($data['assignee_user_id']) && $data['assignee_user_id'] !== null
+        && $data['assignee_user_id'] !== '') {
+        if ($fromClient) {
+            da_error('إسناد مرحلة لموظف بعينه من صلاحية فريق العمل.', 403);
+        }
+        if (!da_is_uuid($data['assignee_user_id'])) {
+            da_error('معرّف المستخدم المسند إليه غير صحيح.', 400);
+        }
+        if ($type !== 'human') {
+            da_error('إسناد حساب موظف يحتاج assignee_type بقيمة human.', 400);
+        }
+        $assigneeUserId = strtolower(trim($data['assignee_user_id']));
+        $assignee = da_wf_assignee_user($pdo, $assigneeUserId);
+        if ($assigneeName === '') $assigneeName = $assignee['name'];
+        if ($assigneeRole === '') $assigneeRole = $assignee['role_key'];
+    }
+    $agentName = da_str($data, 'agent_name', 80, false);
+    if ($type === 'agent' && $agentKey === '' && $agentName === '') {
+        da_error('مرحلة الوكيل تحتاج agent_key أو agent_name.', 400);
+    }
+    if ($type === 'human' && $assigneeUserId === null && $assigneeName === '') {
+        da_error('مرحلة المسند البشري تحتاج حساب موظف أو assignee_name.', 400);
+    }
+    if ($fromClient) $status = 'waiting';
+    return array(
+        'sort_order' => $order,
+        'title' => da_str($data, 'title', 160, true),
+        'agent_key' => $agentKey === '' ? null : $agentKey,
+        'agent_name' => $agentName === '' ? null : $agentName,
+        'assignee_type' => $type,
+        'assignee_user_id' => $assigneeUserId,
+        'assignee_name' => $assigneeName === '' ? null : $assigneeName,
+        'assignee_role' => $assigneeRole === '' ? null : $assigneeRole,
+        'status' => $status,
+        'due_date' => da_date($data, 'due_date', false),
+        'notes' => da_str($data, 'notes', 2000, false) ?: null,
+        'output' => $fromClient ? null : (da_str($data, 'output', 20000, false) ?: null),
+    );
+}
+
+/* حدث خط زمني؛ يُستدعى داخل معاملة التغيير نفسه حتى لا يضيع أو يتقدمه */
+function da_wf_event($pdo, $taskId, $stageId, $clientId, $type, $body, $user) {
+    da_q($pdo,
+        'INSERT INTO task_events (task_id, stage_id, client_id, type, body, actor_user_id, actor_name)
+         VALUES (?, ?, ?, ?, ?, ?, ?)',
+        array($taskId, $stageId, $clientId, da_cut($type, 40), da_cut($body, 2000),
+            $user !== null ? $user['id'] : null,
+            $user !== null ? da_cut($user['name'], 80) : null));
+}
+
+/* حالة المهمة مشتقة من مراحلها: اعتماد منتظر أولًا، ثم تعثر بلا تنفيذ،
+   ثم إنجاز الكل، ثم تنفيذ/إنجاز جزئي، وإلا جديدة. يرجع الحالة الجديدة. */
+function da_wf_sync_task_status($pdo, $taskId) {
+    $rows = da_all_rows($pdo, 'SELECT status FROM task_stages WHERE task_id = ?', array($taskId));
+    $seen = array();
+    foreach ($rows as $r) $seen[$r['status']] = true;
+    if (isset($seen['awaiting_client'])) {
+        $status = 'awaiting_client';
+    } elseif (isset($seen['blocked']) && !isset($seen['running'])) {
+        $status = 'blocked';
+    } elseif ($rows !== array() && count($seen) === 1 && isset($seen['done'])) {
+        $status = 'done';
+    } elseif (isset($seen['running']) || isset($seen['done']) || isset($seen['blocked'])) {
+        $status = 'in_progress';
+    } else {
+        $status = 'new';
+    }
+    da_q($pdo,
+        'UPDATE tasks SET status = ?,
+           completed_at = CASE WHEN ? = ? THEN COALESCE(completed_at, NOW()) ELSE NULL END,
+           updated_at = NOW()
+         WHERE id = ?',
+        array($status, $status, 'done', $taskId));
+    return $status;
+}
+
+function da_map_task($r) {
+    return array(
+        'id' => $r['id'],
+        'client_id' => $r['client_id'],
+        'client_company' => isset($r['client_company']) ? $r['client_company'] : null,
+        'title' => $r['title'],
+        'goal' => $r['goal'],
+        'goal_type' => $r['goal_type'],
+        'status' => $r['status'],
+        'status_label' => da_wf_status_label($r['status']),
+        'due_date' => $r['due_date'],
+        'created_by' => $r['created_by'],
+        'completed_at' => isset($r['completed_at']) ? $r['completed_at'] : null,
+        'created' => da_ms(isset($r['created_at']) ? $r['created_at'] : null),
+        'created_at' => isset($r['created_at']) ? $r['created_at'] : null,
+        'updated' => da_ms(isset($r['updated_at']) ? $r['updated_at'] : null),
+        'updated_at' => isset($r['updated_at']) ? $r['updated_at'] : null,
+    );
+}
+
+function da_map_task_stage($r) {
+    return array(
+        'id' => $r['id'],
+        'task_id' => $r['task_id'],
+        'client_id' => $r['client_id'],
+        'sort_order' => (int) $r['sort_order'],
+        'title' => $r['title'],
+        'agent_key' => $r['agent_key'],
+        'agent_name' => $r['agent_name'],
+        'assignee_type' => $r['assignee_type'],
+        'assignee_user_id' => $r['assignee_user_id'],
+        'assignee_name' => $r['assignee_name'],
+        'assignee_role' => $r['assignee_role'],
+        'status' => $r['status'],
+        'status_label' => da_wf_status_label($r['status']),
+        'due_date' => $r['due_date'],
+        'notes' => $r['notes'],
+        'output' => $r['output'],
+        'started_at' => isset($r['started_at']) ? $r['started_at'] : null,
+        'completed_at' => isset($r['completed_at']) ? $r['completed_at'] : null,
+        'created_at' => isset($r['created_at']) ? $r['created_at'] : null,
+        'updated_at' => isset($r['updated_at']) ? $r['updated_at'] : null,
+    );
+}
+
+function da_map_task_event($r) {
+    return array(
+        'id' => (int) $r['id'],
+        'task_id' => $r['task_id'],
+        'stage_id' => $r['stage_id'],
+        'client_id' => $r['client_id'],
+        'type' => $r['type'],
+        'body' => $r['body'],
+        'actor_user_id' => $r['actor_user_id'],
+        'actor_name' => $r['actor_name'],
+        'at' => da_ms($r['created_at']),
+        'created_at' => $r['created_at'],
+    );
+}
+
+/* تقرير مرتبط بسير عمل: شكل da_map_report نفسه مضافًا له الربط والحمولة */
+function da_map_workflow_report($r) {
+    $out = da_map_report($r);
+    $data = null;
+    if (!empty($r['output_data'])) {
+        $decoded = json_decode($r['output_data'], true);
+        if (is_array($decoded)) $data = $decoded;
+    }
+    $out['task_id'] = isset($r['task_id']) ? $r['task_id'] : null;
+    $out['stage_id'] = isset($r['stage_id']) ? $r['stage_id'] : null;
+    $out['data'] = $data;
+    return $out;
+}

@@ -8,7 +8,9 @@
 --     تحدّثها للقيم المعتمدة هنا (تنبيه: أي تعديل يدوي على باقة من مركز التحكم
 --     يرجع لهذه القيم عند إعادة الاستيراد).
 --   * الجداول الموجودة من قبل لا تتغير أعمدتها تلقائيًا؛ عمودا clients الاختياريان
---     (activity وcontact_name) لهما ALTER معلّق أسفل جدول clients يُشغَّل مرة واحدة يدويًا.
+--     (activity وcontact_name) لهما ALTER معلّق أسفل جدول clients يُشغَّل مرة واحدة يدويًا،
+--     وأعمدة ربط reports بمهام سير العمل لها ALTER معلّق أسفل جدول reports يُشغَّل
+--     مرة واحدة بعد إعادة الاستيراد (جداول workflow وصلاحياتها تُنشأ بالاستيراد نفسه).
 
 SET NAMES utf8mb4;
 SET time_zone = '+03:00';
@@ -124,6 +126,110 @@ CREATE TABLE IF NOT EXISTS project_files (
   CONSTRAINT fk_pf_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ===== مهام وخط سير الوكلاء (workflow) =====
+-- مهمة يطلبها عميل منشأة أو ينشئها الفريق لها، وتمر بمراحل مسندة لوكلاء
+-- (agent_key/agent_name) أو بشر (assignee_user_id اختياريًا أو اسم/دور فقط
+-- مثل اعتماد العميل). الملكية دائمًا client_id (المنشأة)، والخادم يفرضها من
+-- الجلسة للعميل ولا يثق بأي client_id مرسل منه. حالة المهمة يشتقها الخادم
+-- من حالات مراحلها عند كل تغيير (انظر API.md)، فلا تُعدَّل يدويًا.
+-- لقاعدة موجودة: إعادة استيراد هذا الملف تنشئ الجداول الأربعة وصلاحيات
+-- workflow.* وبذرتها (CREATE IF NOT EXISTS وINSERT IGNORE)، ثم شغّل سطور
+-- ALTER المعلّقة أسفل جدول reports مرة واحدة لربط التقارير بالمهمة/المرحلة
+-- (لازم بعد الاستيراد لأن مفاتيحها الأجنبية تشير لجدولي tasks/task_stages).
+-- تنبيه: مستخدم له صفوف user_permissions مخصصة لا تصله صلاحيات workflow
+-- الجديدة تلقائيًا (تخصيصه يتجاوز دوره)؛ أضفها له يدويًا أو احذف تخصيصه.
+CREATE TABLE IF NOT EXISTS tasks (
+  id           CHAR(36)     PRIMARY KEY,
+  client_id    CHAR(36)     NOT NULL,             -- المنشأة المالكة
+  title        VARCHAR(160) NOT NULL,
+  goal         TEXT         NOT NULL,             -- الهدف بنص العميل/الفريق
+  goal_type    ENUM('general','dashboard','report','feasibility','website','hr_gov','content','finance')
+               NOT NULL DEFAULT 'general',        -- يقود المراحل المقترحة عند الإنشاء
+  status       ENUM('new','in_progress','awaiting_client','blocked','done')
+               NOT NULL DEFAULT 'new',            -- مشتقة من المراحل خادميًا
+  due_date     DATE         NULL,
+  created_by   CHAR(36)     NULL,                 -- يبقى السجل إن حُذف حساب المنشئ
+  completed_at TIMESTAMP    NULL,
+  created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX ix_task_client_status (client_id, status, due_date),
+  INDEX ix_task_status_due (status, due_date),
+  INDEX ix_task_creator (created_by),
+  CONSTRAINT fk_task_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  CONSTRAINT fk_task_creator FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS task_stages (
+  id               CHAR(36)     PRIMARY KEY,
+  task_id          CHAR(36)     NOT NULL,
+  client_id        CHAR(36)     NOT NULL,         -- نسخة ملكية المهمة لفحص وصول صارم وفهارس
+  sort_order       INT          NOT NULL DEFAULT 10,
+  title            VARCHAR(160) NOT NULL,
+  agent_key        VARCHAR(50)  NULL,             -- مثل data_bi (نص حر مضبوط النمط، لا سجل وكلاء)
+  agent_name       VARCHAR(80)  NULL,
+  assignee_type    ENUM('agent','human') NOT NULL DEFAULT 'agent',
+  assignee_user_id CHAR(36)     NULL,             -- موظف فريق فقط، ويتحقق الخادم أنه ليس حساب عميل
+  assignee_name    VARCHAR(80)  NULL,             -- اسم المسند البشري عند غياب حساب (مثل العميل)
+  assignee_role    VARCHAR(80)  NULL,
+  status           ENUM('waiting','running','awaiting_client','done','blocked')
+                   NOT NULL DEFAULT 'waiting',
+  due_date         DATE         NULL,
+  notes            TEXT         NULL,
+  output           MEDIUMTEXT   NULL,             -- مخرجات المرحلة النصية
+  started_at       TIMESTAMP    NULL,
+  completed_at     TIMESTAMP    NULL,
+  created_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  INDEX ix_stage_task_order (task_id, sort_order),
+  INDEX ix_stage_assignee (assignee_user_id, status),
+  INDEX ix_stage_client_status (client_id, status),
+  INDEX ix_stage_agent (agent_key, status),
+  CONSTRAINT fk_stage_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+  CONSTRAINT fk_stage_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  CONSTRAINT fk_stage_assignee FOREIGN KEY (assignee_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- خط زمني المهمة: كل إنشاء/تغيير مرحلة/اعتماد/ربط ملف/تقرير يولّد حدثًا.
+CREATE TABLE IF NOT EXISTS task_events (
+  id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+  task_id       CHAR(36)     NOT NULL,
+  stage_id      CHAR(36)     NULL,
+  client_id     CHAR(36)     NOT NULL,
+  type          VARCHAR(40)  NOT NULL,            -- task_created/stage_updated/stage_approved/...
+  body          TEXT         NOT NULL,
+  actor_user_id CHAR(36)     NULL,                -- يبقى الحدث إن حُذف حساب الفاعل
+  actor_name    VARCHAR(80)  NULL,                -- لقطة اسم الفاعل وقت الحدث
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX ix_event_task_at (task_id, created_at),
+  INDEX ix_event_stage_at (stage_id, created_at),
+  INDEX ix_event_client_at (client_id, created_at),
+  CONSTRAINT fk_event_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+  CONSTRAINT fk_event_stage FOREIGN KEY (stage_id) REFERENCES task_stages(id) ON DELETE SET NULL,
+  CONSTRAINT fk_event_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  CONSTRAINT fk_event_actor FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ربط ملفات مشاريع موجودة (project_files) بمهمة ومرحلة اختياريًا؛ حذف
+-- الملف يحذف الرابط فقط، وحذف المهمة لا يحذف الملف نفسه.
+CREATE TABLE IF NOT EXISTS task_files (
+  id         CHAR(36)     PRIMARY KEY,
+  task_id    CHAR(36)     NOT NULL,
+  stage_id   CHAR(36)     NULL,
+  client_id  CHAR(36)     NOT NULL,               -- لازم يطابق ملكية المهمة والملف (يفرضه الخادم)
+  file_id    CHAR(36)     NOT NULL,
+  added_by   CHAR(36)     NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_task_file (task_id, file_id),
+  INDEX ix_tf_file (file_id),
+  INDEX ix_tf_stage (stage_id),
+  INDEX ix_tf_client (client_id, created_at),
+  CONSTRAINT fk_tf_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE,
+  CONSTRAINT fk_tf_stage FOREIGN KEY (stage_id) REFERENCES task_stages(id) ON DELETE SET NULL,
+  CONSTRAINT fk_tf_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  CONSTRAINT fk_tf_file FOREIGN KEY (file_id) REFERENCES project_files(id) ON DELETE CASCADE,
+  CONSTRAINT fk_tf_user FOREIGN KEY (added_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS requests (
   id          CHAR(36)     PRIMARY KEY,
   no          INT          NOT NULL AUTO_INCREMENT UNIQUE,
@@ -149,14 +255,33 @@ CREATE TABLE IF NOT EXISTS request_messages (
 CREATE TABLE IF NOT EXISTS reports (
   id          CHAR(36)     PRIMARY KEY,
   client_id   CHAR(36)     NOT NULL,
+  task_id     CHAR(36)     NULL,                  -- ربط اختياري بمهمة سير عمل (workflow/report)
+  stage_id    CHAR(36)     NULL,                  -- ربط اختياري بمرحلة داخل المهمة
   title       VARCHAR(140) NOT NULL,
   kind        VARCHAR(20)  NOT NULL,
   url         VARCHAR(500) NULL,                  -- https فقط (يتحقق الخادم)
   note        TEXT NULL,
+  output_data JSON NULL,                          -- حمولة داشبورد/ناتج منظمة من الفريق فقط
   period      CHAR(7) NULL,
   published   DATE NOT NULL,
-  CONSTRAINT fk_rep_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE
+  INDEX ix_rep_task (task_id, published),
+  INDEX ix_rep_stage (stage_id),
+  CONSTRAINT fk_rep_client FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+  CONSTRAINT fk_rep_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE SET NULL,
+  CONSTRAINT fk_rep_stage FOREIGN KEY (stage_id) REFERENCES task_stages(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+-- لقاعدة موجودة فيها reports من قبل: أعد استيراد هذا الملف أولًا (ينشئ
+-- جداول workflow)، ثم شغّل الأسطر التالية مرة واحدة فقط (إن ظهر خطأ «عمود
+-- موجود» فالترحيل مطبق أصلًا، تجاهله). بدونها تعمل التقارير القديمة عادي،
+-- لكن نقاط workflow ترفض 503 وتطلب تحديث القاعدة بدل حفظ ربط ناقص صامتًا.
+-- ALTER TABLE reports
+--   ADD COLUMN task_id CHAR(36) NULL AFTER client_id,
+--   ADD COLUMN stage_id CHAR(36) NULL AFTER task_id,
+--   ADD COLUMN output_data JSON NULL AFTER note,
+--   ADD INDEX ix_rep_task (task_id, published),
+--   ADD INDEX ix_rep_stage (stage_id),
+--   ADD CONSTRAINT fk_rep_task FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE SET NULL,
+--   ADD CONSTRAINT fk_rep_stage FOREIGN KEY (stage_id) REFERENCES task_stages(id) ON DELETE SET NULL;
 
 CREATE TABLE IF NOT EXISTS invoices (
   id          CHAR(36)     PRIMARY KEY,
@@ -393,7 +518,10 @@ INSERT INTO permissions (id, name) VALUES
  ('files.download','تنزيل الملفات والتقارير'),('files.delete','حذف الملفات'),
  ('support.manage','طلبات الدعم'),('reports.manage','إصدار التقارير النهائية'),
  ('gov.manage','الأخبار والمتطلبات الحكومية'),('settings.manage','إعدادات المنصة'),
- ('audit.view','عرض سجل النشاط')
+ ('audit.view','عرض سجل النشاط'),
+ ('workflow.view','عرض مهام وخط سير الوكلاء'),
+ ('workflow.manage','إدارة مهام ومراحل سير العمل وإسنادها'),
+ ('workflow.approve','اعتماد العميل لمراحل مهام منشأته أو طلب تعديلها')
 ON DUPLICATE KEY UPDATE name=VALUES(name);
 
 INSERT IGNORE INTO role_permissions (role_id, permission_id)
@@ -410,3 +538,14 @@ INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES
  ('accountant','audit.view'),
  ('client','files.upload'),('client','files.download'),('client','support.manage'),
  ('viewer','users.view');
+-- مهام وخط سير الوكلاء: المالك أخذها أعلاه من SELECT على permissions كلها،
+-- ومدير العمليات الكل، والمحلل عرض+إدارة، والدعم والمحاسب والمشاهد عرض،
+-- والعميل عرض+اعتماد (لمنشأته فقط، يفرضها الخادم من الجلسة).
+INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES
+ ('ops_manager','workflow.view'),('ops_manager','workflow.manage'),
+ ('ops_manager','workflow.approve'),
+ ('analyst','workflow.view'),('analyst','workflow.manage'),
+ ('support','workflow.view'),
+ ('accountant','workflow.view'),
+ ('client','workflow.view'),('client','workflow.approve'),
+ ('viewer','workflow.view');

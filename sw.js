@@ -4,7 +4,7 @@
    غير GET، و/api/، ومسارات auth والدخول والبوابة والإدارة، والطلبات عبر الأصول،
    والطلبات المرسلة باعتماد (Authorization)، وردود no-store/private. */
 var CACHE = 'digital-world-v2';
-var CORE = ['./', './index.html', './operations.html', './app.html', './assets/saas.css', './assets/saas.js', './pricing.html', './about.html', './support.html', './tools.html', './services.html', './manifest.webmanifest', './assets/brand/icon.svg', './assets/brand/mark.svg'];
+var CORE = ['./', './index.html', './operations.html', './app.html', './assets/saas.css', './assets/saas.js', './assets/workflow.css', './assets/workflow.js', './pricing.html', './about.html', './support.html', './tools.html', './services.html', './manifest.webmanifest', './assets/brand/icon.svg', './assets/brand/mark.svg'];
 var STATIC_EXT = /\.(?:html?|css|js|svg|png|jpe?g|webp|gif|ico|avif|woff2?|ttf|otf|webmanifest)$/i;
 var SENSITIVE = /(?:^|\/)(?:api|auth)(?:\/|$)|(?:^|\/)(?:login|portal|admin)(?:\/|\.|$)/i;
 

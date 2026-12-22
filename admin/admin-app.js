@@ -30,17 +30,20 @@
     ['reports.manage', 'إصدار التقارير النهائية'],
     ['gov.manage', 'الأخبار والمتطلبات الحكومية'],
     ['settings.manage', 'إعدادات المنصة'],
+    ['workflow.view', 'عرض خط سير الوكلاء ومراحلي المسندة'],
+    ['workflow.manage', 'إدارة مهام الوكلاء والإسناد والمراحل'],
+    ['workflow.approve', 'اعتماد مراحل المهام نيابة عن العميل'],
     ['audit.view', 'عرض سجل النشاط']
   ];
   var ALL_PERMS = PERMISSIONS.map(function (p) { return p[0]; });
   var ROLES = {
     owner: { name: 'مالك', perms: ALL_PERMS.slice() },
-    ops_manager: { name: 'مدير عمليات', perms: ['users.view', 'users.manage', 'tenants.manage', 'plans.manage', 'files.upload', 'files.download', 'files.delete', 'support.manage', 'reports.manage', 'gov.manage', 'audit.view'] },
-    analyst: { name: 'محلل بيانات', perms: ['users.view', 'files.upload', 'files.download', 'reports.manage', 'gov.manage'] },
-    support: { name: 'دعم', perms: ['users.view', 'support.manage', 'files.download'] },
-    accountant: { name: 'محاسب', perms: ['users.view', 'plans.manage', 'billing.manage', 'audit.view'] },
-    client: { name: 'عميل منشأة', perms: ['files.upload', 'files.download', 'support.manage'] },
-    viewer: { name: 'مشاهد', perms: ['users.view'] }
+    ops_manager: { name: 'مدير عمليات', perms: ['users.view', 'users.manage', 'tenants.manage', 'plans.manage', 'files.upload', 'files.download', 'files.delete', 'support.manage', 'reports.manage', 'gov.manage', 'audit.view', 'workflow.view', 'workflow.manage', 'workflow.approve'] },
+    analyst: { name: 'محلل بيانات', perms: ['users.view', 'files.upload', 'files.download', 'reports.manage', 'gov.manage', 'workflow.view', 'workflow.manage'] },
+    support: { name: 'دعم', perms: ['users.view', 'support.manage', 'files.download', 'workflow.view'] },
+    accountant: { name: 'محاسب', perms: ['users.view', 'plans.manage', 'billing.manage', 'audit.view', 'workflow.view'] },
+    client: { name: 'عميل منشأة', perms: ['files.upload', 'files.download', 'support.manage', 'workflow.view', 'workflow.approve'] },
+    viewer: { name: 'مشاهد', perms: ['users.view', 'workflow.view'] }
   };
 
   function esc(s) {
@@ -97,9 +100,17 @@
       if (!Array.isArray(db.rolePermissions[r])) db.rolePermissions[r] = ROLES[r].perms.slice();
     });
     db.rolePermissions.owner = ALL_PERMS.slice();
+    if (!db.workflowPermsMigrated) { /* ترحيل مرة واحدة: صلاحيات خط السير الافتراضية للأدوار المخزنة */
+      Object.keys(ROLES).forEach(function (r) {
+        ROLES[r].perms.filter(function (p) { return p.indexOf('workflow.') === 0; }).forEach(function (p) {
+          if (db.rolePermissions[r].indexOf(p) === -1) db.rolePermissions[r].push(p);
+        });
+      });
+      db.workflowPermsMigrated = true;
+    }
     Object.keys(db.tenants).forEach(function (id) {
       var t = db.tenants[id];
-      ['invoices', 'tickets', 'reminders', 'projects', 'files', 'reports'].forEach(function (k) {
+      ['invoices', 'tickets', 'reminders', 'projects', 'files', 'reports', 'tasks'].forEach(function (k) {
         if (!Array.isArray(t[k])) t[k] = [];
       });
       if (!t.status) t.status = 'active';
@@ -467,7 +478,7 @@
       projects: [{ id: uid('pr'), title: 'لوحة مؤشرات المبيعات والمتابعة الحكومية', createdAt: now,
         stages: ['التهيئة وجمع المتطلبات', 'التنفيذ', 'المراجعة والجودة', 'التسليم والمتابعة']
           .map(function (s, i) { return { title: s, done: i === 0 }; }) }],
-      files: [], reports: []
+      files: [], reports: [], tasks: []
     };
     var password = tempPassword(), salt = newSalt();
     return hashPassword(password, salt, PB_ITER).then(function (hash) {
@@ -597,6 +608,12 @@
         a.metrics.columns = rows.length ? rows[0].length : 0;
         a.preview = rows.slice(0, 6);
         a.numeric = numericSummary(rows);
+        a.dataset = { headers: (rows[0] || []).slice(0, 16).map(function (h, i) {
+            return String(h == null || h === '' ? 'عمود ' + (i + 1) : h).slice(0, 60); }),
+          rows: rows.slice(1, 301).map(function (r) {
+            return (rows[0] || []).slice(0, 16).map(function (h, i) {
+              var v = r[i]; return typeof v === 'number' ? v : String(v == null ? '' : v).slice(0, 80); }); })
+            .filter(function (r) { return r.some(function (v) { return v !== ''; }); }) };
         a.summary = 'جدول بيانات فيه ' + wb.SheetNames.length + ' ورقة، وأول ورقة فيها ' +
           a.metrics.rows + ' صف بيانات و' + a.metrics.columns + ' عمودًا.';
         return a;
@@ -617,6 +634,13 @@
             a.metrics.columns = rows.length ? rows[0].length : 0;
             a.preview = rows.slice(0, 6);
             a.numeric = cls.ext === 'csv' ? numericSummary(rows) : [];
+            if (cls.ext === 'csv') a.dataset = { headers: (rows[0] || []).slice(0, 16).map(function (h, i) {
+                return String(h == null || h === '' ? 'عمود ' + (i + 1) : h).slice(0, 60); }),
+              rows: rows.slice(1, 301).map(function (r) {
+                return (rows[0] || []).slice(0, 16).map(function (h, i) {
+                  var v = String(r[i] == null ? '' : r[i]).trim();
+                  return /^-?[\d,]+(\.\d+)?$/.test(v) ? parseFloat(v.replace(/,/g, '')) : v.slice(0, 80); }); })
+                .filter(function (r) { return r.some(function (v) { return v !== ''; }); }) };
             a.summary = (cls.ext === 'csv' ? 'ملف CSV فيه ' + a.metrics.rows + ' صف بيانات و' + a.metrics.columns + ' عمودًا.'
               : 'ملف Tableau نصي (TWB) بصيغة XML، جاهز للمراجعة والربط بمصدر البيانات.');
           }
@@ -899,7 +923,9 @@
         category: a.category, categoryLabel: a.categoryLabel, uploadedAt: Date.now(),
         uploadedBy: admin2.displayName,
         analysis: { summary: a.summary, metrics: a.metrics, numeric: a.numeric,
-          entriesCount: a.entries.length, preview: a.preview } };
+          entriesCount: a.entries.length, preview: a.preview, dataset: a.dataset || null },
+        summary: { lines: [a.summary], sheets: [], preview: a.preview || [],
+          numeric: a.numeric || [], components: [], entries: [], dataset: a.dataset || null } };
       tenant.files.push(record);
       flow.fileRecordId = record.id;
       logAct(db2, admin2.displayName, 'رفع وحلّل ملف «' + a.name + '» لمنشأة ' + tenant.company);
@@ -947,7 +973,7 @@
   }
   function applyTabPermissions(db, admin) {
     var tabPerms = { overview: 'users.view', tenants: 'users.view', users: 'users.view',
-      experience: 'files.upload', audit: 'audit.view' };
+      experience: 'files.upload', workflow: 'workflow.view', audit: 'audit.view' };
     var firstAllowed = null, selectedAllowed = false;
     document.querySelectorAll('[data-tab]').forEach(function (btn) {
       var allowed = can(db, admin, tabPerms[btn.getAttribute('data-tab')]);
@@ -973,6 +999,10 @@
     renderTenants(db, admin);
     renderUsers(db, admin);
     renderFlow(db, admin);
+    if (window.DWWorkflow) window.DWWorkflow.renderAdmin({
+      db: db, admin: admin, perms: permsOf(db, admin),
+      save: function () { saveDb(db); }, rerender: render, notice: notice, roleName: roleName
+    });
     renderAudit(db);
     applyTabPermissions(db, admin);
   }

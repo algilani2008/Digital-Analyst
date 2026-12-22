@@ -56,7 +56,11 @@
    على الخادم. بعدها افتح `auth/status` مرة ثانية والمفروض يصير
    `{"has_owner":true}`.
    لقاعدة موجودة من قبل: إعادة استيراد `schema.sql` تنشئ الجداول الجديدة
-   (`rate_limits` و`auth_tokens` و`webhook_events` و`project_files`)، وشغّل
+   (`rate_limits` و`auth_tokens` و`webhook_events` و`project_files`
+   وجداول مهام سير العمل `tasks` و`task_stages` و`task_events`
+   و`task_files` وصلاحيات `workflow.*` وبذرتها)، وبعد الاستيراد شغّل
+   سطور `ALTER` المعلّقة أسفل جدول `reports` مرة واحدة لأعمدة ربط
+   التقارير بالمهمة/المرحلة (`task_id` و`stage_id` و`output_data`)، وشغّل
    سطور `ALTER` المعلّقة في الملف مرة واحدة لعمودي تدقيق `activity_log`
    (`ip` و`user_id`) ولتفريد `payments.reference` بعد تنظيف أي مراجع مكررة،
    ولأعمدة حدود ملفات `packages` الثلاثة (`lim_file_mb` و`lim_files_total_mb`
@@ -146,6 +150,12 @@
 | GET | `/client/files` | العميل أو المالك | اختياريًا `q` بحث بالاسم، `kind`، `project_id`، `page`، `per_page` (حتى 100)؛ المالك يقدر يصفّي بـ`client_id` | `{ files, total, page, per_page, usage, limits }`؛ العميل ملفاته فقط، و`usage/limits` بقيمة `null` للمالك بلا تصفية عميل |
 | GET | `/client/files/download?id=` | العميل صاحب الملف أو المالك | `id` | الملف نفسه مرفقًا باسمه الأصلي؛ ملف عميل ثانٍ يرجع 404 |
 | POST | `/client/files/delete` | العميل صاحب الملف أو المالك | `{ id }` JSON (أو حقل نموذج `id`) | `{ ok: true }` ويحذف السجل والملف من القرص |
+| GET | `/workflow/tasks` | عميل (`workflow.view`) أو فريق (`workflow.view`) | اختياريًا `status`، `q`، `page`، `per_page` (حتى 100)؛ الفريق بـ`workflow.manage` يقدر يصفّي بـ`client_id` | `{ tasks, total, page, per_page, scope }` وكل مهمة مع مراحلها وعدّاد إنجازها؛ العميل مهام منشأته فقط، والفريق بلا `manage` المسندة إليه فقط |
+| POST | `/workflow/tasks` | العميل لمنشأته، أو فريق `workflow.manage` لأي منشأة | `{ title, goal, goal_type?, due_date?, stages?, file_ids?, client_id? }` (`client_id` للفريق فقط ويُتجاهل من العميل) | 201 تفاصيل المهمة؛ بلا `stages` تُقترح مراحل حسب `goal_type` أو كلمات الهدف، و`file_ids` لازم كلها تخص المنشأة |
+| GET | `/workflow/task?id=` | صاحب المنشأة أو فريق مخوّل | `id` | `{ task, stages, files, events, reports }`؛ غير المخوّل 404 مثل غير الموجود |
+| POST | `/workflow/stage/update` | `workflow.manage`، أو الموظف المسند إليه، أو عميل المنشأة باعتماد | `{ stage_id, status?, due_date?, notes?, output?, comment?, assignee_*?, agent_*?, title? }` | `{ stage, detail }`؛ العميل فقط اعتماد `awaiting_client` إلى `done` أو طلب تعديل إلى `running` بتعليق، والمسند إليه لا يعيد الإسناد |
+| POST | `/workflow/stages` | فريق `workflow.manage` | `{ task_id, stage: { title, agent_key/agent_name أو assignee_*, status?, due_date?, notes?, output?, sort_order? } }` (أو حقول المرحلة مباشرة) | 201 `{ stage, detail }` |
+| POST | `/workflow/report` | فريق `reports.manage` أو `workflow.manage` | `{ title, kind?, url?, note?/output?, data?, period?, published?, client_id?/task_id?/stage_id? }` | 201 `{ report, detail }`؛ المنشأة تُشتق من المهمة/المرحلة وأي تعارض يُرفض، وحدث خط زمني عند الربط بمهمة |
 | GET | `/public/costs` | الكل | — | `{ manual, file, ai }` |
 | GET | `/public/rents` | الكل | — | قائمة أسعار الإيجار مباشرة (مصفوفة) كما تتوقعها `DA.rents()` |
 | POST | `/admin/costs` | المالك | `{ manual, file, ai }` | الأسعار بعد الحفظ |
@@ -181,6 +191,10 @@
 | `GET /client/files/download` | 120 / ساعة لكل مستخدم |
 | `POST /client/files/delete` | 60 / ساعة لكل مستخدم |
 | `POST /requests/reply` | 60 / ساعة لكل مستخدم |
+| `GET /workflow/tasks` و`GET /workflow/task` | 120 / دقيقة لكل مستخدم |
+| `POST /workflow/tasks` (إنشاء مهمة) | 30 / ساعة لكل مستخدم |
+| `POST /workflow/stage/update` | 120 / ساعة لكل مستخدم |
+| `POST /workflow/stages` و`POST /workflow/report` | 60 / ساعة لكل مستخدم |
 | `POST /auth/token/request` و`resend` | 5 / ساعة، و3 / ساعة لكل معرّف |
 | `POST /auth/token/confirm` | 10 / ساعة |
 | `setup.php` POST | 10 / ساعة |
@@ -402,7 +416,8 @@ webhook مستقبلية لازم تتحقق من توقيع المزود قبل
 الصلاحيات: `users.view`، `users.manage`، `tenants.manage`، `plans.manage`،
 `billing.manage`، `files.upload`، `files.download`، `files.delete`،
 `support.manage`، `reports.manage`، `gov.manage`، `settings.manage`،
-`audit.view`. الجداول في `schema.sql`: `roles` و`permissions` و
+`audit.view`، ولسير العمل `workflow.view` و`workflow.manage` و
+`workflow.approve`. الجداول في `schema.sql`: `roles` و`permissions` و
 `role_permissions` و`user_permissions` وعمود `users.role_key`، مع بذرة
 المصفوفة الافتراضية نفسها في واجهة الأدمن.
 
@@ -434,6 +449,11 @@ webhook مستقبلية لازم تتحقق من توقيع المزود قبل
 | `GET /client/files` و`/client/files/download` | العميل ملفاته فقط، أو فريق بصلاحية `files.download` |
 | `POST /client/files/delete` | العميل ملفه فقط، أو فريق بصلاحية `files.delete` |
 | `POST /client/files` (رفع) | العميل صاحب المنشأة فقط من جلسته؛ رفع الأدمن التجريبي في الواجهة يحفظ ملخصًا في `tenant.files` بنفس حقول السجل، ونقطة الدمج الخادمية هي هذه النقطة نفسها عند ربط حساب المنشأة |
+| `GET /workflow/tasks` و`GET /workflow/task` | `workflow.view` مع نطاق: عميل منشأته فقط، فريق بـ`workflow.manage` الكل، فريق بدونه المسندة إليه فقط (والتفاصيل لغير المخوّل 404) |
+| `POST /workflow/tasks` | العميل لمنشأته بـ`workflow.view`، أو فريق `workflow.manage` لأي منشأة |
+| `POST /workflow/stage/update` | `workflow.manage` للكل، أو الموظف المسند إليه لمرحلته دون إعادة إسناد، أو عميل المنشأة بـ`workflow.approve` للاعتماد/طلب التعديل فقط |
+| `POST /workflow/stages` | `workflow.manage` |
+| `POST /workflow/report` | `reports.manage` أو `workflow.manage` (فريق فقط) |
 
 إدارة الأدوار نفسها (تعديل المصفوفة وتخصيص مستخدم وإنشاء فريق) منفذة
 حاليًا في واجهة الأدمن التجريبية؛ نقاطها الخادمية المقترحة عند الربط:
@@ -441,3 +461,119 @@ webhook مستقبلية لازم تتحقق من توقيع المزود قبل
 وكلها بصلاحية `users.manage`، وتكتب في الجداول أعلاه وتُسجَّل في
 `activity_log`. كلمات المرور المؤقتة تظهر مرة واحدة ولا تُرسل عبر واتساب،
 و`must_change` مفروض خادميًا قبل أي نقطة أخرى.
+
+## مهام وخط سير الوكلاء (workflow)
+
+مهمة تطلبها منشأة أو ينشئها الفريق لها، وتمر بمراحل مسندة لوكلاء أو بشر
+حتى اعتماد العميل والتسليم، مع خط زمني وملفات مرتبطة وتقارير ناتجة.
+النقاط الست في جدول النقاط أعلاه، وكلها جلسة + CSRF للـPOST +
+`must_change` + حد معدل + أخطاء عربية مثل بقية الخادم، وكل تغيير يولّد
+حدثًا في `task_events` داخل معاملة التغيير نفسها وسجلًا في
+`activity_log`.
+
+### الجداول
+
+| الجدول | أهم الحقول والربط |
+|---|---|
+| `tasks` | `client_id` المنشأة المالكة (FK حذف متسلسل)، `title`، `goal` نص الهدف، `goal_type` (`general/dashboard/report/feasibility/website/hr_gov/content/finance`)، `status` مشتقة (`new/in_progress/awaiting_client/blocked/done`)، `due_date`، `created_by` (FK يصفّر عند حذف المستخدم)، `completed_at` وتواريخ الإنشاء/التحديث. فهارس على (المنشأة، الحالة، الموعد) و(الحالة، الموعد) والمنشئ |
+| `task_stages` | `task_id` + `client_id` (نسخة ملكية المهمة لفحص صارم)، `sort_order`، `title`، `agent_key`/`agent_name`، `assignee_type` (`agent`/`human`)، `assignee_user_id` اختياري (FK يصفّر عند حذف المستخدم)، `assignee_name`/`assignee_role`، `status` (`waiting/running/awaiting_client/done/blocked`)، `due_date`، `notes`، `output`، و`started_at`/`completed_at`/تواريخ. فهارس على (المهمة، الترتيب) و(المسند، الحالة) و(المنشأة، الحالة) و(الوكيل، الحالة) |
+| `task_events` | `task_id`، `stage_id` اختياري، `client_id`، `type` (مثل `task_created` و`stage_status` و`stage_approved` و`stage_changes_requested` و`stage_added` و`files_linked` و`report_added`)، `body` نص عربي، `actor_user_id` + لقطة `actor_name`، ووقت الحدث |
+| `task_files` | ربط `task_id` (+`stage_id` اختياري) بملف `project_files`، مع `client_id` و`added_by`؛ فريد على (المهمة، الملف)، وحذف الملف يحذف الرابط فقط وحذف المهمة لا يحذف الملف |
+| `reports` (أعمدة مضافة) | `task_id` و`stage_id` اختياريان (FK يصفّر عند حذف المهمة/المرحلة فالتقرير يبقى للمنشأة) و`output_data` JSON لحمولة داشبورد/ناتج منظمة؛ بقية أعمدة التقارير ونقاطها القديمة كما هي |
+
+حالة المهمة يشتقها الخادم من مراحلها عند كل تغيير ولا تُرسل من
+المتصفح: أي مرحلة `awaiting_client` تجعلها بانتظار العميل، ثم `blocked`
+بلا مرحلة جارية تجعلها متعثرة، ثم إنجاز كل المراحل `done` (ويُضبط
+`completed_at`)، ثم أي جارية/منجزة جزئيًا `in_progress`، وإلا `new`.
+إضافة مرحلة لمهمة منجزة ترجعها لقيد التنفيذ تلقائيًا.
+
+### الصلاحيات والمناظير
+
+بذرة `role_permissions` في `schema.sql`: المالك الكل (من `SELECT` على
+`permissions`)، `ops_manager` الكل (`view+manage+approve`)، `analyst`
+عرض+إدارة، `support` و`accountant` و`viewer` عرض، `client`
+عرض+اعتماد. تخصيص `user_permissions` القائم يتجاوز الدور كالمعتاد، فمن
+له تخصيص لا تصله صلاحيات `workflow.*` حتى تُضاف له يدويًا.
+
+- **منظور العميل:** قائمة وتفاصيل مهام منشأته فقط (`client_id` من
+  الجلسة وأي مرسل يُتجاهل) بـ`workflow.view`، وإنشاء مهمة لمنشأته
+  (المنشأة الموقوفة/المنتهية لا تنشئ، مثل الطلبات والملفات). مراحل
+  يقترحها بنفسه تُقيَّد خادميًا: حالتها `waiting` دائمًا، بلا `output`،
+  وبلا إسناد لحساب موظف بعينه. التغيير الوحيد المسموح له على مرحلة
+  قائمة هو الاعتماد بـ`workflow.approve`: من `awaiting_client` إلى
+  `done` (اعتماد) أو إلى `running` (طلب تعديل) بشرط تعليق يشرح
+  التعديل؛ أي حقل آخر مرسل (موعد/مخرجات/إسناد...) يُرفض 403، ومرحلة
+  ليست بانتظار اعتماده 409، ومرحلة منشأة ثانية 404.
+- **منظور الأدمن/الإدارة** (`workflow.manage`: مالك ومدير عمليات
+  ومحلل): كل المهام مع تصفية اختيارية بمنشأة، إنشاء لأي `client_id`
+  موجود (حتى لمنشأة موقوفة، عمل إداري)، إضافة مراحل، وتحديث أي مرحلة
+  بما فيه إعادة الإسناد (وكيل/بشري/حساب موظف) والعنوان والموعد
+  والملاحظات والمخرجات والحالة.
+- **منظور الموظف** (`workflow.view` بلا `manage`: دعم ومحاسب ومن
+  خُصّص له العرض): يرى فقط المهام المسندة إليه مرحلة منها، ويحدّث
+  مرحلته هو (حالة/موعد/ملاحظات/مخرجات/تعليق خط زمني) دون إعادة إسناد
+  — أي محاولة تغيير مسند/وكيل/عنوان بقيمة مختلفة 403. `viewer` عرض
+  فقط حتى لو أُسندت إليه مرحلة. تفاصيل مهمة غير مخوّل لها 404 بلا كشف
+  وجودها، وكذلك تحديث مرحلة لا تخصه.
+
+### الإنشاء والمراحل المقترحة والملفات
+
+`POST /workflow/tasks` يقبل `title` و`goal` إلزاميين، و`goal_type`
+اختياريًا؛ غيابه يُستنتج من كلمات مفتاحية عربية/إنجليزية في
+العنوان/الهدف (جدوى، لوحة/داشبورد/مؤشرات، موقع/تطبيق، موارد
+بشرية/قوى/ترخيص، محتوى/تسويق، تسعير/تكاليف، تقرير) وإلا `general`.
+بلا `stages` تُولَّد 4–5 مراحل مقترحة حسب النوع (جمع/تحقق، تنفيذ،
+مراجعة جودة، ثم مرحلة بشرية «اعتماد العميل والتسليم») كلها `waiting`
+— لا ادعاء بدء عمل — وموعد المهمة يروح لمرحلة الاعتماد الأخيرة.
+`agent_key` أسماء مقترحة بنمط `a-z0-9_-` (مثل `data_bi` و`hr_gov`
+و`quality`) وليست سجل وكلاء ملزمًا في القاعدة. مراحل مرسلة: حتى 30،
+لكل مرحلة عنوان إلزامي، ومرحلة وكيل تحتاج `agent_key` أو
+`agent_name`، ومرحلة بشرية تحتاج حساب موظف أو `assignee_name`، وحساب
+المسند لازم موظف فريق نشط (مالك أو بلا منشأة) لا حساب عميل، ومعه
+`assignee_type=human` حصرًا. `file_ids` حتى 50 معرّفًا من
+`project_files`، وكلها لازم تخص منشأة المهمة وإلا يفشل الإنشاء كله
+بلا مهمة جزئية. التواريخ `YYYY-MM-DD` صالحة، والمعرّفات UUID،
+والأطوال مضبوطة (عنوان 160، هدف 2000، ملاحظات 2000، مخرجات مرحلة
+20000 حرف).
+
+### تحديث مرحلة وإضافة مرحلة
+
+`POST /workflow/stage/update` يغيّر الحقول المرسلة فقط؛ `due_date`
+بقيمة `null`/فارغة يمسح الموعد، و`comment` وحده (للفريق) يضيف حدث
+خط زمني بلا تغيير حقول. الانتقال إلى `running` يضبط `started_at` أول
+مرة، وإلى `done` يضبط `completed_at`، والخروج من `done` يصفّره.
+الفحص الحاسم (حالة انتظار الاعتماد، وبقاء الإسناد للموظف) يُعاد داخل
+قفل صف المرحلة. `POST /workflow/stages` (`workflow.manage` فقط) يضيف
+مرحلة لمهمة موجودة بترتيب افتراضي بعد آخر مرحلة، ويعيد اشتقاق حالة
+المهمة. لا نقطة حذف مهمة/مرحلة ولا تعديل عنوان/هدف مهمة بعد إنشائها
+حاليًا.
+
+### تقرير داشبورد/ناتج مرتبط
+
+`POST /workflow/report` للفريق بـ`reports.manage` أو `workflow.manage`
+يحفظ صفًا في `reports` الحالية نفسها (فتظهر في بوابة العميل وقائمة
+تقاريره كالمعتاد) مع `task_id`/`stage_id`/`output_data` عند الربط.
+المنشأة تُشتق من المرحلة أو المهمة، وأي `client_id`/`task_id` مرسل
+يناقض المشتق يُرفض 400؛ وبلا ربط يلزم `client_id` موجود. `kind`
+افتراضيًا `dashboard`، و`url` https فقط، و`note` أو `output` نص
+الناتج (حتى 10000 حرف)، و`data` كائن/قائمة JSON لحمولة الداشبورد
+حتى 200 ألف بايت بعد الترميز، و`period` بصيغة `YYYY-MM`. الربط
+بمهمة يولّد حدث `report_added` في خطها الزمني، وتفاصيل المهمة ترجع
+تقاريرها المرتبطة مع `data` مفكوكة. حفظ التقرير لا يغيّر حالة
+المرحلة ولا مخرجاتها؛ تحديث المرحلة خطوة منفصلة بنقطتها.
+
+### ترحيل قاعدة موجودة وحدود الاختبار
+
+إعادة استيراد `schema.sql` آمنة: تنشئ جداول workflow الأربعة
+وصلاحياتها وبذرة أدوارها (`IF NOT EXISTS`/`INSERT IGNORE`) دون حذف
+بيانات. بعدها شغّل مرة واحدة سطور `ALTER` المعلّقة أسفل جدول
+`reports` لأعمدة الربط الثلاثة وفهارسها ومفاتيحها (لازم بعد الاستيراد
+لأنها تشير لجدولي workflow؛ خطأ «عمود موجود» يعني الترحيل مطبق).
+حتى يكتمل الترحيل ترفض نقاط workflow بـ503 عربي صريح، والتقارير
+القديمة ونقاطها تشتغل عادي. **حدود ما لم يُختبر:** PHP غير متوفر في
+بيئة التطوير الحالية، فلم تُشغَّل النقاط حيًا ضد MySQL ولا فُحصت
+بـ`php -l`؛ التحقق المنفذ قراءة بنية ومراجعة مسارات/صلاحيات وتوازن
+أقواس وgrep فقط. قبل الإنتاج: استورد المخطط على قاعدة تجريبية، وجرّب
+المناظير الثلاثة (عميل يعتمد ويطلب تعديلًا، موظف مسند يحدّث مرحلته
+ويُرفض عند إعادة الإسناد، إدارة تنشئ وتربط ملفًا وتقريرًا)، وتأكد أن
+مهمة منشأة ثانية ترجع 404 للعميل وللموظف غير المسند.

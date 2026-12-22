@@ -230,6 +230,21 @@
     while (v >= 1024 && u < units.length - 1) { v /= 1024; u++; }
     return (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10) + ' ' + units[u];
   }
+  /* تقليص مجموعة بيانات الداشبورد عند الحاجة حتى لا تنفجر localStorage:
+     تنصيف الصفوف تدريجيًا ثم اقتطاع النصوص، مع إبقاء العناوين دائمًا. */
+  function capDataset(dataset, maxChars) {
+    if (!dataset || !dataset.headers) return dataset || null;
+    var ds = { headers: dataset.headers.slice(0, 16), rows: (dataset.rows || []).slice(0, 300) };
+    maxChars = maxChars || 240000;
+    while (ds.rows.length > 20 && JSON.stringify(ds).length > maxChars)
+      ds.rows = ds.rows.slice(0, Math.max(20, Math.floor(ds.rows.length / 2)));
+    if (JSON.stringify(ds).length > maxChars)
+      ds.rows = ds.rows.map(function (r) {
+        return r.map(function (v) { return typeof v === 'string' ? v.slice(0, 40) : v; });
+      });
+    if (JSON.stringify(ds).length > maxChars) ds.rows = ds.rows.slice(0, 20);
+    return ds;
+  }
   function fileLimitsLabel(plan) {
     var fl = (plan && plan.fileLimits) || { maxFileMB: 5, maxFiles: 10 };
     return 'حتى ' + fl.maxFileMB + 'MB للملف الواحد · ' +
@@ -241,7 +256,7 @@
       progressOf: progressOf, firstInvoice: firstInvoice, initialSubscription: initialSubscription,
       applyDemoPayment: applyDemoPayment, money: money, FILE_CATEGORIES: FILE_CATEGORIES,
       classifyFile: classifyFile, validateMagic: validateMagic, parseZipIndex: parseZipIndex,
-      formatBytes: formatBytes, fileLimitsLabel: fileLimitsLabel };
+      formatBytes: formatBytes, fileLimitsLabel: fileLimitsLabel, capDataset: capDataset };
   }
   if (typeof document === 'undefined') return;
 
@@ -364,7 +379,7 @@
         subscription: initialSubscription(plan, now),
         usage: { credits: 0, maint: 0, requests: 0 },
         invoices: [firstInvoice(plan, now, db.seq)],
-        tickets: [], reminders: [], projects: [], files: []
+        tickets: [], reminders: [], projects: [], files: [], tasks: [], reports: []
       };
       var user = { id: uid('u'), tenantId: tenant.id, username: username, displayName: ownerName,
         role: 'owner', salt: salt, hash: hash, iterations: PB_ITER, failed: 0, lockedUntil: 0, createdAt: now };
@@ -430,7 +445,10 @@
     $('dashView').hidden = !sess;
     $('logoutBtn').hidden = !sess;
     $('who').hidden = !sess;
-    if (!sess) return;
+    if (!sess) {
+      if (window.DWWorkflow) window.DWWorkflow.renderClient(null);
+      return;
+    }
     var t = sess.tenant, plan = planById(t.planId);
     $('who').textContent = sess.user.displayName + ' — مالك الحساب';
     $('dashCompany').textContent = t.company;
@@ -542,6 +560,10 @@
     }).join('') : '<p class="empty">لا مشاريع بعد. أنشئ مشروعًا وستُبنى مراحله الافتراضية تلقائيًا.</p>';
 
     renderFiles(t, plan);
+    if (window.DWWorkflow) window.DWWorkflow.renderClient({
+      db: db, tenant: t, user: sess.user,
+      save: function () { saveDb(db); }, rerender: render, notice: notice
+    });
   }
 
   /* ---------- ملفات المشروع: العرض ---------- */
@@ -618,6 +640,7 @@
         '<div class="actions">' +
         '<button type="button" class="btn btn-dark btn-sm" data-action="dl-file-json" data-id="' + esc(r.id) + '">تنزيل الملخص JSON</button>' +
         '<button type="button" class="btn btn-dark btn-sm" data-action="dl-file-csv" data-id="' + esc(r.id) + '">تنزيل الملخص CSV</button>' +
+        '<button type="button" class="btn btn-green btn-sm" data-wf-from-file="' + esc(r.id) + '">إنشاء مهمة من هذا الملف</button>' +
         '<button type="button" class="btn btn-dark btn-sm" data-action="del-file" data-id="' + esc(r.id) + '">حذف</button>' +
         '</div></div></div>';
     }).join('');
@@ -656,7 +679,7 @@
       }
       return { name: trunc(name, 80), rows: rows, cols: cols };
     });
-    var summary = { lines: ['عدد الأوراق: ' + wb.SheetNames.length], sheets: sheets, preview: [], numeric: [] };
+    var summary = { lines: ['عدد الأوراق: ' + wb.SheetNames.length], sheets: sheets, preview: [], numeric: [], dataset: null };
     var first = wb.Sheets[wb.SheetNames[0]];
     if (!first || !first['!ref']) return summary;
     var range = XLSX.utils.decode_range(first['!ref']);
@@ -689,6 +712,27 @@
     }
     if (range.e.r - range.s.r > 20000)
       summary.note = 'حُسب الملخص الرقمي من أول 20,000 صف بيانات من أول ورقة.';
+    /* مجموعة بيانات الاستوديو: عناوين + حتى 300 صف × 16 عمودًا، أرقام كما هي ونصوص مقتطعة */
+    var dsCols = Math.min(range.e.c - range.s.c + 1, 16);
+    var headers = [];
+    for (var hc = 0; hc < dsCols; hc++)
+      headers.push(trunc(cellVal(range.s.r, range.s.c + hc) || ('عمود ' + (hc + 1)), 60));
+    var dsRows = [];
+    for (var dr = range.s.r + 1; dr <= Math.min(range.e.r, range.s.r + 300) && dsRows.length < 300; dr++) {
+      var drow = [], hasVal = false;
+      for (var dc = 0; dc < dsCols; dc++) {
+        var dv = cellVal(dr, range.s.c + dc);
+        if (typeof dv === 'number') { if (!isFinite(dv)) dv = ''; }
+        else if (typeof dv === 'boolean') dv = dv ? 'نعم' : 'لا';
+        else dv = trunc(dv, 80);
+        if (dv !== '') hasVal = true;
+        drow.push(dv);
+      }
+      if (hasVal) dsRows.push(drow);
+    }
+    summary.dataset = capDataset({ headers: headers, rows: dsRows });
+    summary.lines.push('مجموعة بيانات الاستوديو: ' + summary.dataset.rows.length + ' صفًا × ' +
+      summary.dataset.headers.length + ' عمودًا محفوظة محليًا لبناء الداشبورد.');
     return summary;
   }
 
@@ -826,10 +870,13 @@
   /* اقتطاع الملخص قبل الحفظ حتى لا تتضخم localStorage */
   function capRecord(rec) {
     var s = rec.summary || {};
+    if (s.dataset) s.dataset = capDataset(s.dataset);
     if (s.entries && s.entries.length > 100) s.entries = s.entries.slice(0, 100);
     if (s.preview) s.preview = s.preview.slice(0, 5).map(function (r) { return r.slice(0, 10); });
     if (rec.thumb && rec.thumb.length > THUMB_MAX_CHARS) rec.thumb = '';
-    if (JSON.stringify(rec).length > 30000) { /* تقليص تدريجي عند الحاجة */
+    if (s.dataset && JSON.stringify(rec).length > 300000) s.dataset = capDataset(s.dataset, 120000);
+    if (s.dataset && JSON.stringify(rec).length > 300000) s.dataset = capDataset(s.dataset, 40000);
+    if (JSON.stringify(rec).length > 30000 && !s.dataset) { /* تقليص تدريجي عند الحاجة */
       if (s.entries) s.entries = s.entries.slice(0, 30);
       if (JSON.stringify(rec).length > 30000 && s.preview) s.preview = s.preview.slice(0, 2);
       if (JSON.stringify(rec).length > 30000) rec.thumb = '';
@@ -887,7 +934,7 @@
                 preview: summary.preview || [], numeric: summary.numeric || [],
                 components: summary.components || [], keys: summary.keys || [],
                 entries: summary.entries || [], totalEntries: summary.totalEntries || 0,
-                note: summary.note || '' },
+                note: summary.note || '', dataset: summary.dataset || null },
               thumb: summary.thumb || ''
             });
             var db = loadDb(), sess = currentSession(db);
@@ -901,6 +948,7 @@
             try { saveDb(db); added++; }
             catch (e) { /* سعة localStorage: جرّب بلا مصغرة وبملخص أصغر */
               rec.thumb = '';
+              if (rec.summary.dataset) rec.summary.dataset = capDataset(rec.summary.dataset, 30000);
               if (rec.summary.entries) rec.summary.entries = rec.summary.entries.slice(0, 20);
               try { saveDb(db); added++; }
               catch (e2) {
