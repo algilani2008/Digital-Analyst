@@ -12,7 +12,7 @@
   async function checkSetup(){var has=true;try{has=await DA.hasOwner()}catch(e){}
     var setup=role==="owner"&&!has;$("setup").hidden=!setup;$("login").hidden=setup;
     var n=$("demo-note");n.hidden=DA.MODE!=="demo";
-    if(DA.MODE==="demo")n.innerHTML="<b>وضع تجريبي:</b> الحسابات والبيانات محفوظة في هذا المتصفح فقط لين نربط الموقع بخادم Hostinger."+(role==="client"&&has?" للتجربة: اسم المستخدم <span class=\"num\">cafe</span> وكلمة المرور <span class=\"num\">Demo-2026</span>.":role==="client"?" ادخل مركز التحكم أول عشان تتجهز البيانات التجريبية.":"")}
+    if(DA.MODE==="demo")n.innerHTML="<b>وضع تجريبي:</b> الحسابات والبيانات محفوظة في هذا المتصفح فقط لين نربط الموقع بخادم Hostinger."+(role==="client"?" دخول العميل يصدره مالك الموقع من مركز التحكم بكلمة مؤقتة تظهر مرة واحدة.":"")}
   document.querySelectorAll("[data-role]").forEach(function(b){b.onclick=function(){role=b.dataset.role;paint()}});
   $("show").onclick=function(){var p=$("p");p.type=p.type==="password"?"text":"password";this.textContent=p.type==="password"?"إظهار":"إخفاء"};
   function go(s){location.href=s.role==="owner"?"admin/":"portal/"}
