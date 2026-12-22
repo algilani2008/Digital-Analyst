@@ -92,10 +92,20 @@ function da_has_column($pdo, $table, $column) {
     return $cache[$key];
 }
 
-function da_log($pdo, $who, $action) {
+/* سجل تدقيق: يلتقط IP والمستخدم تلقائيًا إن وجد عموداهما (schema.sql).
+   لقاعدة قديمة لم تُرحَّل بعد يرجع للإدراج القديم بدل كسر العملية.
+   لا تمرّر أي سر أو توكن في $action أبدًا. */
+function da_log($pdo, $who, $action, $userId = null) {
     try {
-        da_q($pdo, 'INSERT INTO activity_log (who, action) VALUES (?, ?)',
-            array(da_cut((string) $who, 100), da_cut((string) $action, 300)));
+        if (da_has_column($pdo, 'activity_log', 'ip')
+            && da_has_column($pdo, 'activity_log', 'user_id')) {
+            da_q($pdo, 'INSERT INTO activity_log (who, action, ip, user_id) VALUES (?, ?, ?, ?)',
+                array(da_cut((string) $who, 100), da_cut((string) $action, 300),
+                    da_ip() !== '' ? da_ip() : null, $userId));
+        } else {
+            da_q($pdo, 'INSERT INTO activity_log (who, action) VALUES (?, ?)',
+                array(da_cut((string) $who, 100), da_cut((string) $action, 300)));
+        }
     } catch (PDOException $e) {
         /* السجل لا يوقف العملية الأساسية */
     }
@@ -118,29 +128,123 @@ function da_error($message, $code) {
     da_json(array('error' => $message), $code);
 }
 
-/* CORS لدومين الموقع فقط (SITE_ORIGIN في config.php) مع credentials.
-   أي طلب POST من Origin مختلف يُرفض، وهذا مع SameSite=Strict يحمي من CSRF. */
+/* site_origin صالح فقط إن كان مضبوطًا فعليًا في config.php: غيابه أو بقاؤه
+   على القيمة الافتراضية example.com يعني أن النشر غير مهيأ، فنرفض كل POST
+   بدل قبول طلبات مغيّرة للحالة بلا دومين موثوق. يرجع الأصل أو null. */
+function da_site_origin() {
+    $allowed = rtrim(trim((string) da_cfg('site_origin', '')), '/');
+    if ($allowed === '') return null;
+    $parts = parse_url($allowed);
+    if ($parts === false || empty($parts['scheme']) || empty($parts['host'])) return null;
+    $host = strtolower($parts['host']);
+    if ($host === 'example.com' || $host === 'www.example.com') return null;
+    return $allowed;
+}
+
+/* CORS لدومين الموقع فقط (site_origin في config.php) مع credentials.
+   النشر الصحيح: الموقع والـAPI على دومين واحد (مثل example-domain.com
+   وexample-domain.com/api)؛ كوكي SameSite=Strict لا يعبر بين دومينين مختلفين.
+   أي POST من Origin مختلف يُرفض، وPOST بلا site_origin مهيأ يُرفض 503. */
 function da_cors() {
     $origin = isset($_SERVER['HTTP_ORIGIN']) ? trim($_SERVER['HTTP_ORIGIN']) : '';
-    $allowed = rtrim(trim((string) da_cfg('site_origin', '')), '/');
+    $allowed = da_site_origin();
     $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
-    if ($origin !== '' && $allowed !== '' && $origin === $allowed) {
+    if ($origin !== '' && $allowed !== null && $origin === $allowed) {
         header('Access-Control-Allow-Origin: ' . $allowed);
         header('Access-Control-Allow-Credentials: true');
         header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
-        header('Access-Control-Allow-Headers: Content-Type, Authorization');
+        header('Access-Control-Allow-Headers: Content-Type, Authorization, X-CSRF-Token');
         header('Vary: Origin');
     }
     if ($method === 'OPTIONS') {
-        if ($origin !== '' && $allowed !== '' && $origin !== $allowed) {
+        if ($allowed === null || ($origin !== '' && $origin !== $allowed)) {
             da_error('هذا الدومين غير مسموح له بالاتصال بالخادم.', 403);
         }
         http_response_code(204);
         exit;
     }
-    if ($method === 'POST' && $origin !== '' && $allowed !== '' && $origin !== $allowed) {
-        da_error('هذا الدومين غير مسموح له بالاتصال بالخادم.', 403);
+    if ($method === 'POST') {
+        if ($allowed === null) {
+            da_error('الخادم غير مهيأ بعد: اضبط site_origin في config.php بدومين الموقع الحقيقي.', 503);
+        }
+        if ($origin !== '' && $origin !== $allowed) {
+            da_error('هذا الدومين غير مسموح له بالاتصال بالخادم.', 403);
+        }
     }
+}
+
+/* ---------- CSRF (لكل POST مغيّر للحالة، بما فيه login) ----------
+   التصميم المتفق مع العميل: GET auth/csrf يولّد توكنًا عشوائيًا 32 بايت،
+   يضبط كوكي da_csrf_hash = sha256(token) بـ HttpOnly; Secure; SameSite=Strict;
+   Path=/، ويرجع {csrf_token}. العميل يرسل التوكن في هيدر X-CSRF-Token مع كل
+   POST، والخادم يقارن hash_equals(cookie, sha256(header)).
+   ملاحظة: كوكي Secure لا يُحفظ على http:// محليًا، فالتجربة المحلية تحتاج
+   https (أو localhost بشهادة)؛ لا نضعف الإنتاج بإزالة Secure. */
+function da_csrf_issue() {
+    $token = bin2hex(random_bytes(32));
+    setcookie('da_csrf_hash', hash('sha256', $token), array(
+        'expires' => time() + 8 * 3600,
+        'path' => '/',
+        'secure' => true,
+        'httponly' => true,
+        'samesite' => 'Strict',
+    ));
+    return $token;
+}
+
+function da_csrf_valid($token) {
+    if (!is_string($token) || !preg_match('/^[a-f0-9]{64}$/', $token)) return false;
+    $cookie = isset($_COOKIE['da_csrf_hash']) ? (string) $_COOKIE['da_csrf_hash'] : '';
+    if (!preg_match('/^[a-f0-9]{64}$/', $cookie)) return false;
+    return hash_equals($cookie, hash('sha256', $token));
+}
+
+function da_csrf_require() {
+    $header = isset($_SERVER['HTTP_X_CSRF_TOKEN']) ? (string) $_SERVER['HTTP_X_CSRF_TOKEN'] : '';
+    if (!da_csrf_valid($header)) {
+        da_json(array('error' => 'انتهت صلاحية نموذج الطلب أو نقص رمز الحماية. حدّث الصفحة وجرّب مرة ثانية.', 'code' => 'csrf'), 403);
+    }
+}
+
+/* ---------- حد المعدل العام (rate_limits) ----------
+   نافذة ثابتة: bucket + بصمة sha256(bucket|ip|مفتاح إضافي) + window_start.
+   يتجاوز الحد => 429 عربي. لا يستبدل login_attempts الخاص بقفل الدخول.
+   إن غاب الجدول (قاعدة لم تُحدّث بـ schema.sql) نرفض 503 بدل الفتح الصامت. */
+function da_rate_limit($pdo, $bucket, $limit, $windowSeconds, $keyExtra) {
+    if ($keyExtra === null) $keyExtra = '';
+    $windowStart = (int) (floor(time() / $windowSeconds) * $windowSeconds);
+    $keyHash = hash('sha256', $bucket . '|' . da_ip() . '|' . $keyExtra);
+    try {
+        da_q($pdo,
+            'INSERT INTO rate_limits (bucket, key_hash, ip, window_start, `count`)
+             VALUES (?, ?, ?, ?, 1)
+             ON DUPLICATE KEY UPDATE `count` = `count` + 1, ip = VALUES(ip)',
+            array($bucket, $keyHash, da_ip(), date('Y-m-d H:i:s', $windowStart)));
+        $row = da_one($pdo,
+            'SELECT `count` FROM rate_limits WHERE bucket = ? AND key_hash = ? AND window_start = ?',
+            array($bucket, $keyHash, date('Y-m-d H:i:s', $windowStart)));
+        if (random_int(1, 100) === 1) {
+            da_q($pdo, 'DELETE FROM rate_limits WHERE window_start < NOW() - INTERVAL 2 DAY', array());
+        }
+    } catch (PDOException $e) {
+        da_error('الخادم غير مهيأ بعد: حدّث قاعدة البيانات بملف schema.sql الأخير.', 503);
+    }
+    if ($row !== null && (int) $row['count'] > $limit) {
+        da_error('طلبات كثيرة في وقت قصير. انتظر قليلًا وجرّب مرة ثانية.', 429);
+    }
+}
+
+/* ---------- إرسال رموز التفعيل/الاسترجاع (واجهة فقط) ----------
+   لا مزود بريد/رسائل مهيأ حاليًا: mail_provider وsms_provider فارغان في
+   config.example.php وبلا مفاتيح. هذه الدالة stub ترجع false (غير مهيأة)
+   ولا تطبع التوكن في رد أو سجل أبدًا. عند اختيار مزود تُنفَّذ هنا فقط،
+   بمفاتيح في config.php على الخادم، ويُرسل التوكن لقناة العميل المسجلة. */
+function da_send_auth_token($user, $purpose, $token) {
+    $mail = trim((string) da_cfg('mail_provider', ''));
+    $sms = trim((string) da_cfg('sms_provider', ''));
+    if ($mail === '' && $sms === '') return false;
+    /* مزود مذكور في الإعدادات لكن لا تنفيذ إرسال بعد: لا ندّعي الإرسال. */
+    return false;
 }
 
 function da_body() {
@@ -496,6 +600,8 @@ function da_map_log($r) {
         'at' => da_ms($r['at']),
         'who' => $r['who'],
         'action' => $r['action'],
+        'ip' => isset($r['ip']) ? $r['ip'] : null,
+        'user_id' => isset($r['user_id']) ? $r['user_id'] : null,
     );
 }
 
