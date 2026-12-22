@@ -21,7 +21,7 @@
   /* ---------- free quota: kept on the account when signed in, else in this browser ---------- */
   /* رصيد التحليل مشترك بين المبيعات والزيارات: الملف يخصم أكثر من الإدخال اليدوي */
   var COST=window.DA&&DA.costs?DA.costs():{manual:1,file:2,ai:5};
-  var Q={credits:window.DA&&DA.freeCredits?DA.freeCredits():4,maint:3},mem={},DB=null,UID=null,shared=false;
+  var Q={credits:window.DA&&DA.freeCredits?DA.freeCredits():4,maint:3},mem={};
   function cr(v){v=Number(v);return isFinite(v)&&v>=0?Math.min(Math.round(v*100)/100,1e6):0}
   function int(v){v=Math.floor(Number(v));return isFinite(v)&&v>=0?Math.min(v,1e6):0}
   var PR={high:1,mid:1,low:1};
@@ -37,12 +37,8 @@
     if(!mem.seeded){mem.seeded=true;var now=Date.now();
       mem.reqs=[{id:"ص-مثال1",title:"تسريب مكيف في غرفة الاجتماعات",loc:"الدور الثاني",pr:"high",who:"الفني خالد",st:1,at:now-3*864e5,ex:true},
                 {id:"ص-مثال2",title:"لمبة معطلة في الممر",loc:"المدخل الرئيسي",pr:"low",who:"الفني سامي",st:0,at:now-5*36e5,ex:true}]}}
-  var usageBusy=Promise.resolve(),usageSent="";
   function save(){var out=mem;if(PORTAL){try{PORTAL.sync(mem)}catch(e){}out=Object.assign({},mem,{used:FREE.used,made:FREE.made})}
-    try{localStorage.setItem("da_free",JSON.stringify(out))}catch(e){}
-    if(!DB||!UID)return;var key=[mem.used.credits,mem.made].join();if(key===usageSent)return;usageSent=key;
-    var body={credits:mem.used.credits,maint:mem.made,at:Date.now()};
-    usageBusy=usageBusy.then(function(){return DB.doc("usage/"+UID).set(body)}).catch(function(){})}
+    try{localStorage.setItem("da_free",JSON.stringify(out))}catch(e){}}
   function qk(k){return k==="maint"?"maint":"credits"}
   function used(k){return k==="maint"?mem.made:mem.used.credits}
   function left(k){return Math.max(0,Q[qk(k)]-used(k))}
@@ -166,11 +162,7 @@
   async function saveXlsx(sheets,name,statusEl,errFn){
     var wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};
     sheets.forEach(function(s){var ws=XLSX.utils.json_to_sheet(s.rows);ws["!cols"]=Object.keys(s.rows[0]||{}).map(function(){return {wch:20}});XLSX.utils.book_append_sheet(wb,ws,s.name.slice(0,31))});
-    var buf=XLSX.write(wb,{bookType:"xlsx",type:"array"}),dl=null;
-    try{dl=window.claude&&claude.use?await claude.use("downloads"):null}catch(x){}
-    if(!dl){try{XLSX.writeFile(wb,name);if(statusEl)statusEl.textContent="انحفظ الملف."}catch(x){errFn("ما قدرنا نحفظ الملف. جرّب مرة ثانية.")}return}
-    try{await dl.save({filename:name,data:new Blob([buf])});if(statusEl)statusEl.textContent="انحفظ الملف."}
-    catch(x){if(x&&x.code!=="declined")errFn("ما قدرنا نحفظ الملف. جرّب مرة ثانية.")}}
+    try{XLSX.writeFile(wb,name);if(statusEl)statusEl.textContent="انحفظ الملف."}catch(x){errFn("ما قدرنا نحفظ الملف. جرّب مرة ثانية.")}}
   document.addEventListener("click",function(e){
     var p=e.target.closest("[data-xl]");if(p){var t=p.dataset.xl,d=exportData[t];if(d)saveXlsx(d,t==="sales"?"تحليل-المبيعات.xlsx":"تحليل-الزيارات.xlsx",$("xl-"+t),function(m){err(t,m)});return}
     var k=e.target.closest("[data-pkg]");if(k&&$("f-type")){$("f-type").value=k.dataset.pkg}});
@@ -282,11 +274,10 @@
   /* ---------- maintenance requests ---------- */
   var stN=["جديد","قيد التنفيذ","مكتمل"],prN={high:"عالية",mid:"متوسطة",low:"منخفضة"},prO={high:0,mid:1,low:2};
   function age(t){var h=Math.floor((Date.now()-t)/36e5);return h<1?"الحين":h<24?"قبل "+h+" ساعة":"قبل "+Math.floor(h/24)+" يوم"}
-  var sharedReqs=null,canWrite=true;
-  function reqList(){return shared&&sharedReqs?sharedReqs:mem.reqs}
+  function reqList(){return mem.reqs}
   function renderReqs(){
     var all=reqList();
-    $("m-mode").textContent=shared?"الطلبات هنا مشتركة: أي أحد من فريقك يفتح الصفحة يشوفها ويحدّثها.":"الطلبات محفوظة في هذا المتصفح فقط، وما توصل لأي فريق صيانة.";
+    $("m-mode").textContent="الطلبات محفوظة في هذا المتصفح فقط، وما توصل لأي فريق صيانة.";
     var L=all.slice().sort(function(a,b){return (a.st===2)-(b.st===2)||prO[a.pr]-prO[b.pr]||a.at-b.at});
     var c=[0,0,0],late=0;all.forEach(function(r){c[r.st]++;if(r.st<2&&Date.now()-r.at>48*36e5)late++});
     $("m-counts").innerHTML='<span>جديد: <b class="num">'+c[0]+'</b></span><span>قيد التنفيذ: <b class="num">'+c[1]+'</b></span><span>مكتمل: <b class="num">'+c[2]+'</b></span>'+(late?'<span class="pill late">متأخر: '+late+'</span>':'');
@@ -294,15 +285,10 @@
       return '<div class="req p-'+r.pr+(r.st===2?' done':'')+'"><div><div class="t">'+esc(r.title)+(r.ex?' <span class="flag">مثال</span>':'')+'</div>'+
         '<div class="meta"><span class="num">#'+esc(r.id)+'</span><span>'+esc(r.loc||"—")+'</span><span>'+esc(r.who||"بدون مسؤول")+'</span><span>أولوية '+prN[r.pr]+'</span><span>'+age(r.at)+'</span></div></div>'+
         '<div class="req-actions">'+(isLate?'<span class="pill late">متأخر</span>':'')+'<span class="pill s'+r.st+'">'+stN[r.st]+'</span>'+
-        (canWrite&&r.st<2?'<button type="button" class="btn btn-ghost btn-sm" data-adv="'+esc(r.key||r.id)+'">'+(r.st===0?'ابدأ التنفيذ':'أنهِ الطلب')+'</button>':'')+
-        (canWrite?'<button type="button" class="btn btn-ghost btn-sm" data-del="'+esc(r.key||r.id)+'" aria-label="حذف الطلب">حذف</button>':'')+'</div></div>'}).join(""):'<p class="fmt">ما فيه طلبات. أضف أول طلب من النموذج فوق.</p>';
+        (r.st<2?'<button type="button" class="btn btn-ghost btn-sm" data-adv="'+esc(r.id)+'">'+(r.st===0?'ابدأ التنفيذ':'أنهِ الطلب')+'</button>':'')+
+        '<button type="button" class="btn btn-ghost btn-sm" data-del="'+esc(r.id)+'" aria-label="حذف الطلب">حذف</button>'+'</div></div>'}).join(""):'<p class="fmt">ما فيه طلبات. أضف أول طلب من النموذج فوق.</p>';
   }
-  function dbFail(){err("maint","ما قدرنا نحفظ التغيير. تأكد من الاتصال وجرّب مرة ثانية.")}
   $("m-list").addEventListener("click",function(e){var a=e.target.closest("[data-adv]"),d=e.target.closest("[data-del]");
-    if(shared&&sharedReqs){
-      if(a){var r=sharedReqs.find(function(x){return x.key===a.dataset.adv});if(r&&r.st<2)DB.doc("maint/"+r.key).update({st:r.st+1,upd:Date.now()}).catch(dbFail)}
-      if(d&&armed(d,"تأكيد الحذف للكل"))DB.doc("maint/"+d.dataset.del).delete().catch(dbFail);
-      return}
     if(a){mem.reqs.forEach(function(r){if(r.id===a.dataset.adv&&r.st<2)r.st++});save();renderReqs()}
     if(d){mem.reqs=mem.reqs.filter(function(r){return r.id!==d.dataset.del});save();renderReqs()}});
   $("mform").addEventListener("submit",function(e){e.preventDefault();
@@ -311,9 +297,7 @@
     if(!left("maint")){err("maint");meter("maint");return}
     err("maint");mem.made++;
     var r={id:"ص-"+("00"+mem.made).slice(-3),title:t,loc:$("m-loc").value.trim().slice(0,120),pr:PR[$("m-pr").value]?$("m-pr").value:"mid",who:$("m-who").value.trim().slice(0,80),st:0,at:Date.now()};
-    if(shared&&sharedReqs){r.id="ص-"+Date.now().toString(36).slice(-4).toUpperCase();r.by=UID;
-      DB.collection("maint").add(r).catch(function(){mem.made--;save();meter("maint");dbFail()})}
-    else mem.reqs.push(r);
+    mem.reqs.push(r);
     save();$("m-title").value="";$("m-loc").value="";$("m-who").value="";meter("maint");renderReqs()});
   /* export maintenance requests as a spreadsheet */
   $("m-export").addEventListener("click",async function(){
@@ -329,42 +313,7 @@
     if(!armed(this,"اضغط مرة ثانية للتأكيد"))return;this.dataset.armed="";this.textContent="امسح بياناتي من هذا الجهاز";
     try{localStorage.removeItem("da_free")}catch(x){}
     if(window.__daSysWipe)window.__daSysWipe();
-    var keep=mem.used,made=mem.made;load();
-    if(DB&&UID){mem.used=keep;mem.made=made} /* the account's usage still counts */
-    save();["sales","maint","traffic"].forEach(meter);renderReqs();$("wipe-status").textContent="انمسحت."});
-
-  /* ---------- account-backed storage, when this view offers it ---------- */
-  (async function(){
-    var user=null,db=null;
-    try{if(window.claude&&claude.use){user=await claude.use("user");db=await claude.use("db")}}catch(x){}
-    if(!db||!user)return;
-    var id=null;try{id=await user.id()}catch(x){}
-    if(!id)return;
-    var w=null;try{w=user.can?await user.can("data.write"):null}catch(x){}
-    if(w===false)return;
-    DB=db;UID=id;
-    /* usage: the higher of this browser and the account, so clearing the browser does not reset it */
-    try{var s=await db.doc("usage/"+id).get();if(s.exists){var u=s.data();
-      mem.used.credits=Math.max(mem.used.credits,"credits" in u?cr(u.credits):(int(u.sales)+int(u.traffic))*COST.file);mem.made=Math.max(mem.made,int(u.maint))}}catch(x){}
-    save();["sales","maint","traffic"].forEach(meter);
-    /* shared maintenance board */
-    var timer=setTimeout(function(){if(!sharedReqs){shared=false;renderReqs()}},10000);
-    db.collection("maint").orderBy("at","asc").limit(300).onSnapshot(function(snap){
-      clearTimeout(timer);shared=true;
-      sharedReqs=snap.docs.map(function(d){var r=cleanReq(d.data());if(r)r.key=d.id;return r}).filter(Boolean);
-      renderReqs()},function(){clearTimeout(timer);shared=false;sharedReqs=null;renderReqs()});
-    /* service requests inbox for the owner */
-    var own=false;try{own=!!(user.isOwner&&await user.isOwner())}catch(x){}
-    if(own){$("inbox").hidden=false;
-      db.collection("leads").onSnapshot(function(snap){
-        var items=[];snap.docs.forEach(function(d){var b=d.data()||{};(Array.isArray(b.items)?b.items:[]).forEach(function(it){items.push(it)})});
-        items.sort(function(a,b){return (b.at||0)-(a.at||0)});
-        $("inbox-list").innerHTML=items.length?items.map(function(it){return '<div class="lead"><div class="meta">'+esc(new Date(int(it.at)).toLocaleString("en-GB"))+'</div><pre>'+esc(String(it.text||"").slice(0,2500))+'</pre></div>'}).join(""):'<p class="fmt">ما وصلت طلبات للحين.</p>'},
-        function(){$("inbox-list").innerHTML='<p class="fmt">ما قدرنا نجيب الطلبات الحين.</p>'})}
-    window.__daLeads=function(text){var ref=db.doc("leads/"+id);
-      return ref.get().then(function(s){var items=s.exists&&Array.isArray(s.data().items)?s.data().items.slice(-19):[];
-        items.push({text:text,at:Date.now()});return ref.set({items:items,at:Date.now()})})};
-  })();
+    load();save();["sales","maint","traffic"].forEach(meter);renderReqs();$("wipe-status").textContent="انمسحت."});
 
   ["sales","maint","traffic"].forEach(meter);
   renderReqs();
