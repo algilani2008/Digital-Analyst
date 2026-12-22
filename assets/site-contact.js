@@ -45,8 +45,9 @@
       sending=false;$id("send").disabled=false;$id("send").textContent="أرسل الطلب"}
     $id("out-title").textContent=sent?"وصلنا طلبك، شكراً لك":"طلبك جاهز";
     $id("out-note").textContent=sent?"نرد عليك على "+ct+" في أقرب وقت. هذي نسخة من طلبك:":
-      (CONTACT.whatsapp||CONTACT.email?"أرسله لنا بضغطة من الأزرار تحت:":"انسخ الطلب وأرسله لنا:");
+      (CONTACT.whatsapp?"فتحنا لك واتساب بطلبك جاهزًا، اضغط إرسال هناك ليصلنا. وإن لم يفتح، استخدم الزر تحت:":"انسخ الطلب وأرسله لنا:");
     fillReach($id("out-reach"),sent?"":txt,true);
+    if(!sent&&CONTACT.whatsapp){window.open(waLink(txt),"_blank","noopener")}
     $id("copy").hidden=sent;
     $id("out").hidden=false;
     if(sent){$id("f-msg").value=""}
