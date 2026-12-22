@@ -56,9 +56,11 @@
    على الخادم. بعدها افتح `auth/status` مرة ثانية والمفروض يصير
    `{"has_owner":true}`.
    لقاعدة موجودة من قبل: إعادة استيراد `schema.sql` تنشئ الجداول الجديدة
-   (`rate_limits` و`auth_tokens` و`webhook_events`)، وشغّل سطور `ALTER`
-   المعلّقة في الملف مرة واحدة لعمودي تدقيق `activity_log` (`ip` و`user_id`)
-   ولتفريد `payments.reference` بعد تنظيف أي مراجع مكررة.
+   (`rate_limits` و`auth_tokens` و`webhook_events` و`project_files`)، وشغّل
+   سطور `ALTER` المعلّقة في الملف مرة واحدة لعمودي تدقيق `activity_log`
+   (`ip` و`user_id`) ولتفريد `payments.reference` بعد تنظيف أي مراجع مكررة،
+   ولأعمدة حدود ملفات `packages` الثلاثة (`lim_file_mb` و`lim_files_total_mb`
+   و`lim_file_count`) **قبل** إعادة الاستيراد حتى تُعبّأ قيم الباقات.
 8. **اربط الموقع بالخادم:** في `assets/api.js` غيّر سطرين فقط ثم انشر الموقع:
    ```js
    var MODE = "server";
@@ -66,8 +68,15 @@
    ```
    بعدها سجّل دخول المالك من `login.html?as=owner`، وأنشئ أول عميل من مركز
    التحكم واصدر له بيانات دخول، وجرّب دخوله من بوابة العملاء ورفع طلب.
-9. **نسخ احتياطي:** من phpMyAdmin ← Export صدّر القاعدة دوريًا واحفظ النسخة
-   خارج الاستضافة، وفعّل النسخ الاحتياطي التلقائي من لوحة Hostinger إن توفر.
+9. **مجلد ملفات المشاريع:** أنشئ من مدير الملفات مجلدًا **خارج**
+   `public_html` (مثل `da-storage/project-files` بجانبه) بصلاحيات 750،
+   واضبط `storage_path` في `config.php` بمساره المطلق إن لم تستخدم
+   الافتراضي (انظر «ملفات مشاريع العملاء» أسفل). إن تركته فارغًا ينشئ
+   الخادم الافتراضي خارج `public_html` بنفسه متى سمحت الصلاحيات.
+10. **نسخ احتياطي:** من phpMyAdmin ← Export صدّر القاعدة دوريًا واحفظ النسخة
+    خارج الاستضافة، وفعّل النسخ الاحتياطي التلقائي من لوحة Hostinger إن توفر.
+    ملفات المشاريع على القرص خارج القاعدة: انسخ مجلد التخزين معها دوريًا،
+    وإلا رجعت سجلات `project_files` بلا ملفات.
 
 ## قواعد الأمان المنفذة
 
@@ -103,6 +112,9 @@
   429 قفل دخول، 501 غير مفعّل بعد).
 - تحقق من المدخلات والأطوال والتواريخ والقيم المسموحة، وروابط تقارير
   العملاء https فقط، وإجمالي الفاتورة يُحسب على الخادم.
+- ملفات المشاريع: قائمة بيضاء بالامتداد + MIME حقيقي (`finfo`) + بصمة
+  محتوى (magic bytes)، واسم مخزن عشوائي خارج جذر الويب، وتنزيل مصادق
+  بملكية فقط بنوع محتوى من القائمة البيضاء (انظر القسم المخصص أسفل).
 - إنشاء المالك من `setup.php` مرة واحدة فقط (يرفض إن وجد مالك) ثم يحذف نفسه،
   وبعدها يُحذف `setup_token` من `config.php`.
 
@@ -130,6 +142,10 @@
 | POST | `/client/request` | العميل | `{ title, type, priority, text }` | الطلب الجديد (201)، ويرفض 403 لو تعدى حد الباقة |
 | GET | `/client/limits` | العميل | — | `{ pkg, company, limits: { credits, maint, requests }, used: { credits, maint, requests } }` و`null` في الحد يعني بدون حد |
 | POST | `/client/usage` | العميل | `{ action }` واحد من `manual` أو `file` أو `ai`، أو `{ tool: "maint" }` | `{ used, limit, tool, action, cost }`: الخادم يخصم `credit_costs.cost` ويرفض 403 لو الرصيد ما يكفي |
+| POST | `/client/files` | العميل | `multipart/form-data`: حقل `file`، واختياريًا `project_id` (مشروع العميل نفسه) و`kind` | 201 `{ file, usage: { count, total_bytes }, limits: { file_mb, files_total_mb, file_count } }`؛ `client_id` من الجلسة فقط، و`analysis` المرسل يُتجاهل |
+| GET | `/client/files` | العميل أو المالك | اختياريًا `q` بحث بالاسم، `kind`، `project_id`، `page`، `per_page` (حتى 100)؛ المالك يقدر يصفّي بـ`client_id` | `{ files, total, page, per_page, usage, limits }`؛ العميل ملفاته فقط، و`usage/limits` بقيمة `null` للمالك بلا تصفية عميل |
+| GET | `/client/files/download?id=` | العميل صاحب الملف أو المالك | `id` | الملف نفسه مرفقًا باسمه الأصلي؛ ملف عميل ثانٍ يرجع 404 |
+| POST | `/client/files/delete` | العميل صاحب الملف أو المالك | `{ id }` JSON (أو حقل نموذج `id`) | `{ ok: true }` ويحذف السجل والملف من القرص |
 | GET | `/public/costs` | الكل | — | `{ manual, file, ai }` |
 | GET | `/public/rents` | الكل | — | قائمة أسعار الإيجار مباشرة (مصفوفة) كما تتوقعها `DA.rents()` |
 | POST | `/admin/costs` | المالك | `{ manual, file, ai }` | الأسعار بعد الحفظ |
@@ -160,6 +176,10 @@
 | `GET /public/costs` و`GET /public/rents` | 120 / دقيقة |
 | `GET /auth/status` و`GET /auth/csrf` | 60 / دقيقة |
 | `POST /client/request` | 20 / ساعة لكل مستخدم |
+| `POST /client/files` (رفع) | 30 / ساعة لكل مستخدم |
+| `GET /client/files` | 120 / دقيقة لكل مستخدم |
+| `GET /client/files/download` | 120 / ساعة لكل مستخدم |
+| `POST /client/files/delete` | 60 / ساعة لكل مستخدم |
 | `POST /requests/reply` | 60 / ساعة لكل مستخدم |
 | `POST /auth/token/request` و`resend` | 5 / ساعة، و3 / ساعة لكل معرّف |
 | `POST /auth/token/confirm` | 10 / ساعة |
@@ -192,12 +212,126 @@
   `activity` و`contact_name` الاختياريان.
 - `projects.start/due` و`projects.stages` = `[{ name, done, date }]`.
 - `reports.date` من `published`، و`invoices.desc` من `description` (ويرجع الاسمين).
-- `packages.limits` = `{ credits, maint, requests }` و`null` يعني بدون حد.
+- `packages.limits` = `{ credits, maint, requests, file_mb, files_total_mb,
+  file_count }` و`null` يعني بدون حد.
   `credits` رصيد تحليل مشترك، وكل استخدام يخصم حسب `credit_costs`.
 - الباقات المعتمدة في `schema.sql`: التجربة المجانية 0 مرة واحدة (4/3/1)،
   الانطلاقة 2,990 مرة واحدة (30/20/5)، المتابعة الشهرية 790 شهريًا (30/20/5)،
   النمو 5,990 مرة واحدة (150/100/20)، المتكامل بعرض سعر شهريًا وبدون حدود.
   الأسعار قبل الضريبة.
+
+## ملفات مشاريع العملاء
+
+النقاط الأربع في جدول النقاط أعلاه. الرفع للعميل فقط و`client_id` من
+جلسته حصرًا (أي `client_id` مرسل في الرفع يُتجاهل، والمالك لا يرفع باسم
+عميل)؛ المالك يقرأ القائمة وينزّل ويحذف ملفات العملاء لعمله عليها.
+العميل الموقوف/المنتهي لا يرفع (نفس قاعدة الطلبات والرصيد)، و`must_change`
+وCSRF و`site_origin` تنطبق مركزيًا مثل بقية النقاط. أحداث الرفع والتنزيل
+والحذف تُسجَّل في `activity_log` بالاسم الأصلي والمستخدم وIP.
+
+### حدود الباقات والسقوف العامة
+
+| الباقة | أكبر ملف | إجمالي ملفات العميل | عدد الملفات |
+|---|---|---|---|
+| التجربة المجانية `free` | 5 MB | 50 MB | 10 |
+| الانطلاقة `start` | 25 MB | 500 MB | 50 |
+| المتابعة الشهرية `followup` | 25 MB | 500 MB | 50 |
+| النمو `growth` | 100 MB | 5,000 MB | 200 |
+| المتكامل `pro` | 250 MB | بدون حد باقة | بدون حد باقة |
+
+القيم في أعمدة `packages` (`lim_file_mb` و`lim_files_total_mb`
+و`lim_file_count`، و`NULL` = بدون حد) وتظهر في `packages.limits` بمفاتيح
+`file_mb` و`files_total_mb` و`file_count`، و`GET /client/limits` يضيف
+`files: { count, total_bytes }`. فوقها سقوف عامة اختيارية في `config.php`
+(`max_file_mb` افتراضيًا 250، و`max_files_total_mb` و`max_file_count`
+صفر = لا سقف إضافي) والأصغر بين حد الباقة والسقف يطبق. الفحص الحاسم
+داخل معاملة تقفل صف العميل (`SELECT ... FOR UPDATE`) ثم تعدّ الملفات
+وتجمع أحجامها، فلا يتجاوز رفعان متزامنان الحد؛ وعند أي فشل بعد نقل
+الملف يُحذف من القرص حتى لا يبقى يتيمًا. الحجم يُقاس فعليًا من القرص
+لا من المتصفح.
+
+### التحقق من الملف
+
+- امتدادات قائمة بيضاء فقط: `xlsx, xls, csv, png, jpg, jpeg, webp, gif,
+  pbix, pbit, twbx, twb, hyper, pdf, pptx, ppt, docx, doc, zip, json,
+  parquet`. SVG والتنفيذيات وكل ما عداها مرفوض، وكذلك امتداد وسيط خطر
+  مثل `file.php.xlsx`، والأسماء المخفية والمسارات.
+- MIME حقيقي بـ`finfo` لازم يطابق الامتداد، وفوقه بصمة محتوى
+  (magic bytes): `PK` للصيغ المضغوطة (xlsx/docx/pptx/pbix/pbit/twbx/zip)،
+  OLE لـxls/doc/ppt، وتواقيع PNG/JPG/GIF/WEBP، و`%PDF-`، و`PAR1` في أول
+  Parquet وآخره. `csv` نصي بلا NUL (يُقبل UTF-16 بعلامة BOM)، و`twb`
+  XML بجذر `<workbook` وبلا NUL، و`json` لازم JSON صالحًا كاملًا وبحد
+  20 MB حتى لا يُقرأ في الذاكرة (الأكبر يُرفع ZIP). `hyper` بلا بصمة
+  عامة موثقة فيعتمد على `finfo` والقائمة البيضاء والتخزين الآمن.
+- `kind` اختياري من: `data, image, bi, document, archive, other`، وإن
+  غاب يُشتق من الامتداد. `analysis` الذي يرسله العميل **غير موثوق
+  فيُتجاهل ولا يُخزَّن**؛ عمود `analysis` في `project_files` مخصص
+  لتحليل يُعاد حسابه على الخادم لاحقًا، ويرجع `null` حتى يُنفَّذ.
+- يُحفظ الملف باسم عشوائي 32 بايت hex + الامتداد الآمن، مع `sha256`
+  لمحتواه في السجل. `stored_name` لا يخرج في أي رد أبدًا.
+
+### مجلد التخزين وصلاحياته
+
+- الأفضل خارج جذر الويب تمامًا: `storage_path` في `config.php` بمسار
+  مطلق مثل `/home/u123456789/da-storage/project-files` (بجانب
+  `public_html` لا داخله). فارغ = الافتراضي `da-storage/project-files`
+  فوق `public_html`، وينشئه الخادم بصلاحيات 750 إن سمحت الاستضافة،
+  والملفات تُحفظ 640. المجلد لازم يكون قابلًا لكتابة مستخدم PHP وغير
+  قابل للتنفيذ منه، ولا يُربط برابط عام أبدًا.
+- دفاع إضافي: الخادم يضع في مجلد التخزين `.htaccess` يمنع الوصول
+  (`Require all denied`) و`index.html` فارغًا. إن كان المجلد داخل جذر
+  الويب وتعذر وضع الحماية يرفض الرفع/التنزيل 503 بدل العمل مكشوفًا،
+  لكن الخارجي يبقى المطلوب إنتاجيًا.
+- التنزيل فقط عبر `GET /client/files/download?id=` بعد جلسة وملكية
+  (ملف عميل ثانٍ = 404 بلا كشف وجوده)، بـ`Content-Disposition: attachment`
+  واسم ASCII بديل + `filename*` بترميز UTF-8، و`Content-Type` من القائمة
+  البيضاء بالامتداد لا من المستخدم ولا القاعدة، و`nosniff` و
+  `Content-Security-Policy: sandbox` وبلا تخزين مؤقت. لا دعم
+  Range/استئناف تنزيل حاليًا.
+
+### إعدادات php.ini للرفع
+
+حد الباقة الأكبر 250 MB لا يعمل إن كانت حدود PHP أصغر؛ من لوحة Hostinger
+← PHP Configuration (أو `.htaccess`/`php.ini` حسب الخطة) اضبط:
+
+```ini
+upload_max_filesize = 250M
+post_max_size = 260M
+memory_limit = 512M
+max_execution_time = 300
+max_input_time = 300
+max_file_uploads = 5
+```
+
+`post_max_size` لازم أكبر من `upload_max_filesize` وإلا وصل الطلب فارغًا.
+الخادم لا يقرأ الملف كاملًا في الذاكرة (البصمة والتنزيل متدفقان، وJSON
+محدود 20 MB)، لكن رفع 250 MB على اتصال بطيء يحتاج زمن إدخال كافيًا.
+إن كانت خطة الاستضافة تحدّ الرفع بأقل من ذلك فالحد الفعلي هو حد الخطة،
+ويُخفَّض `max_file_mb` في `config.php` وحدود الباقات لما يوافقه بدل
+وعد العملاء برقم لا يصل.
+
+### خطوة إنتاج لاحقة: فحص الفيروسات
+
+لا فحص ClamAV منفذًا حاليًا ولا يُدّعى. قبل فتح الرفع لعملاء حقيقيين
+بأحجام كبيرة: فعّل فحصًا خادميًا (ClamAV بـ`clamdscan` إن توفر على
+الخادم، أو خدمة فحص) عند الرفع أو بمهمة مجدولة على مجلد التخزين،
+واعزل/احذف المصاب وسجّله في `activity_log`، ولا تقدّم ملفًا لم يُفحص
+لأي أداة تفك ضغطه أو تفتحه تلقائيًا. حتى يُنفَّذ، الحماية الحالية هي
+القائمة البيضاء والبصمة والتخزين خارج الويب والتنزيل كمرفق فقط،
+والملفات لا تُنفَّذ ولا تُفك على الخادم.
+
+### ربط الواجهة لاحقًا
+
+- الرفع: `FormData` بحقل `file` (و`project_id`/`kind` اختياريًا) مع
+  `credentials: "include"` وهيدر `X-CSRF-Token` من `GET /auth/csrf`
+  مثل بقية POST، و**بدون** ضبط `Content-Type` يدويًا حتى يضع المتصفح
+  حد الـmultipart بنفسه. لا ترسل `client_id` ولا تعتمد على `analysis`.
+- القائمة: `GET /client/files?q=&kind=&page=&per_page=` وتعرض `usage`
+  مقابل `limits` (`null` = بدون حد). التنزيل رابط عادي لنفس الدومين
+  `download_url` المرجع مع كل ملف (كوكي الجلسة يصل معه). الحذف
+  `POST /client/files/delete` بـJSON `{ id }` وهيدر CSRF.
+- رسائل الرفض عربية جاهزة للعرض كما هي (حد باقة 403، حجم 413، نوع
+  غير مسموح 400، حد معدل 429).
 
 ## ما يحتاجه ربط app.html والأدوات بالخادم لاحقًا
 
@@ -252,3 +386,58 @@ webhook مستقبلية لازم تتحقق من توقيع المزود قبل
   التنبيه قبل `lead_days` من `due_date` (بريد/واتساب حسب المتاح).
 - متابعة الجهات الحكومية: `GET /public/gov-items` لقرارات وأخبار الجهات
   المنشورة في الموقع، و`POST /admin/gov-items/save` لإدارتها من مركز التحكم.
+
+## الأدوار والصلاحيات الرسمية (صفحة الأدمن)
+
+صفحة الأدمن الرسمية هي `admin/` (واجهة `admin/index.html` + `admin/admin-app.js`).
+في الوضع التجريبي تعمل على بيانات `dw_saas_v1` نفسها في المتصفح: حسابات
+الأدمن والفريق في `adminUsers`، ومصفوفة الأدوار في `rolePermissions`،
+وسجل النشاط في `adminLog`، وتقارير العميل الصادرة في `tenant.reports`.
+الفرض في الواجهة إخفاء/تعطيل فقط؛ **الفرض الملزم خادمي** كما يلي.
+
+### الأدوار والصلاحيات
+
+الأدوار: `owner` مالك، `ops_manager` مدير عمليات، `analyst` محلل بيانات،
+`support` دعم، `accountant` محاسب، `client` عميل منشأة، `viewer` مشاهد.
+الصلاحيات: `users.view`، `users.manage`، `tenants.manage`، `plans.manage`،
+`billing.manage`، `files.upload`، `files.download`، `files.delete`،
+`support.manage`، `reports.manage`، `gov.manage`، `settings.manage`،
+`audit.view`. الجداول في `schema.sql`: `roles` و`permissions` و
+`role_permissions` و`user_permissions` وعمود `users.role_key`، مع بذرة
+المصفوفة الافتراضية نفسها في واجهة الأدمن.
+
+قواعد الفرض في `server/api/lib.php` (`da_user_permissions` و
+`da_has_permission` و`da_require_permission`):
+
+- المالك (`role='owner'` أو `role_key='owner'`) يملك كل الصلاحيات دائمًا.
+- إن وجدت صفوف في `user_permissions` للمستخدم فهي صلاحياته النهائية
+  (تخصيص يتجاوز دوره)، وإلا صلاحيات دوره من `role_permissions`.
+- قاعدة قديمة بلا جداول الصلاحيات: المالك فقط، ولا فتح صامت لغيره.
+  لقاعدة موجودة شغّل مرة واحدة:
+  `ALTER TABLE users ADD COLUMN role_key VARCHAR(30) NOT NULL DEFAULT 'client' AFTER role;`
+  ثم `UPDATE users SET role_key='owner' WHERE role='owner';` واستورد جداول
+  الصلاحيات وبذرتها من `schema.sql`.
+- مستخدم الفريق على الخادم: صف في `users` بـ`role='client'` و
+  `client_id=NULL` و`role_key` لدوره (مثل `analyst`) وكلمة مؤقتة
+  `must_change=1`؛ نقاط العميل الخاصة بمنشأة ترفضه لعدم وجود `client_id`،
+  ونقاط الأدمن تسمح له بقدر صلاحياته فقط.
+
+### فرض الصلاحية على النقاط الحالية
+
+| النقطة | الصلاحية المطلوبة |
+|---|---|
+| `GET /admin/all` | `users.view` |
+| `POST /admin/save` و`/admin/remove` | حسب الكيان: عملاء/مشاريع `tenants.manage`، باقات `plans.manage`، فواتير `billing.manage`، تقارير `reports.manage`، طلبات `support.manage`، إيجارات `settings.manage` |
+| `POST /admin/issue-login` و`/admin/user-active` | `users.manage` |
+| `POST /admin/costs` | `settings.manage` |
+| `POST /requests/reply` | العميل صاحب الطلب، أو فريق بصلاحية `support.manage` (يُسجَّل رده كطرف المنصة ويستطيع تغيير الحالة) |
+| `GET /client/files` و`/client/files/download` | العميل ملفاته فقط، أو فريق بصلاحية `files.download` |
+| `POST /client/files/delete` | العميل ملفه فقط، أو فريق بصلاحية `files.delete` |
+| `POST /client/files` (رفع) | العميل صاحب المنشأة فقط من جلسته؛ رفع الأدمن التجريبي في الواجهة يحفظ ملخصًا في `tenant.files` بنفس حقول السجل، ونقطة الدمج الخادمية هي هذه النقطة نفسها عند ربط حساب المنشأة |
+
+إدارة الأدوار نفسها (تعديل المصفوفة وتخصيص مستخدم وإنشاء فريق) منفذة
+حاليًا في واجهة الأدمن التجريبية؛ نقاطها الخادمية المقترحة عند الربط:
+`GET /admin/roles` و`POST /admin/roles/save` و`POST /admin/users/save`
+وكلها بصلاحية `users.manage`، وتكتب في الجداول أعلاه وتُسجَّل في
+`activity_log`. كلمات المرور المؤقتة تظهر مرة واحدة ولا تُرسل عبر واتساب،
+و`must_change` مفروض خادميًا قبل أي نقطة أخرى.
