@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="assets/site.css?v=10">
 <link rel="stylesheet" href="assets/public.css">
 <link rel="stylesheet" href="assets/office.css">
+<link rel="stylesheet" href="assets/people.css">
 
 </head><body class="public">
 <a class="skip" href="#top">تخطَّ إلى المحتوى</a>
@@ -40,7 +41,7 @@
   <header class="office-title">
     <div>
       <h1>المكتب الافتراضي</h1>
-      <p>تجوّل بين الأقسام، تعرّف على اختصاصات الفريق، وجهّز طلب مشروعك.</p>
+      <p>شركة متكاملة: قيادة عبدالكريم وحنان و19 قسمًا متخصصًا. اضغط أي شخصية لتعرف دورها ومهمتها، وجهّز طلب مشروعك.</p>
     </div>
     <a class="btn btn-primary" href="support.html#contact">اطلب مشروعًا</a>
   </header>
@@ -59,7 +60,7 @@
           </div>
         </div>
       </div>
-      <p id="office-status" class="office-hint" role="status">اختر قسمًا من القائمة أو شغّل الجولة ثلاثية الأبعاد.</p>
+      <p id="office-status" class="office-hint" role="status">اضغط صورة القيادة في المشهد، أو اختر قسمًا من القائمة، أو شغّل الجولة ثلاثية الأبعاد.</p>
     </div>
     <div class="office-panel">
       <h2>الأقسام</h2>
@@ -72,6 +73,43 @@
       </section>
     </div>
   </section>
+
+  <section class="company" aria-labelledby="company-title">
+    <div class="company-head">
+      <div>
+        <h2 id="company-title">الشركة المتكاملة من الداخل</h2>
+        <p>قيادة بشرية و19 قسمًا متخصصًا يعملون على مشروعك بخط سير واحد واضح.</p>
+      </div>
+      <span class="demo-tag">أرقام ومهام اللوحة تجريبية للعرض</span>
+    </div>
+    <div class="board" aria-label="لوحة حالة الشركة">
+      <div class="board-card"><b>7</b><span>مهام جارية الآن عبر الأقسام</span></div>
+      <div class="board-card"><b>3</b><span>مراحل بانتظار اعتماد العميل</span></div>
+      <div class="board-card"><b>5</b><span>تنبيهات مواعيد حكومية قادمة</span></div>
+      <div class="board-card"><b>92%</b><span>متوسط إنجاز الوكلاء هذا الأسبوع</span></div>
+    </div>
+    <div class="ops-links" aria-label="روابط تشغيلية">
+      <a class="btn btn-primary" href="app.html">دخول المنشأة وخط سير مهامي</a>
+      <a class="btn" href="admin/">صفحة الأدمن والصلاحيات</a>
+      <a class="btn" href="operations.html">الباقات والعمليات والتذكيرات</a>
+      <a class="btn" href="support.html#contact">اطلب مشروعًا</a>
+    </div>
+    <div class="flow" aria-label="خط سير عملية المشروع">
+      <div class="flow-step"><b>طلب العميل</b><span>يصل من نموذج الطلب أو واتساب</span></div>
+      <div class="flow-step"><b>البيانات والتحليل</b><span>استخراج ملفاتك وبناء المؤشرات</span></div>
+      <div class="flow-step"><b>التصميم والمحتوى</b><span>داشبورد بهوية منشأتك</span></div>
+      <div class="flow-step"><b>الجودة والتدقيق</b><span>مراجعة مستقلة للأرقام والمخرج</span></div>
+      <div class="flow-step"><b>اعتمادك</b><span>ترى المرحلة وتعتمد أو تطلب تعديلًا</span></div>
+      <div class="flow-step"><b>التسليم والمتابعة</b><span>تقرير نهائي وتذكيرات مواعيد</span></div>
+    </div>
+    <div class="floor">
+      <h3 class="floor-title">أرضية المكتب — اضغط أي شخصية</h3>
+      <p class="floor-sub">القيادة في الأعلى، وكل غرفة قسم متخصص بحالته ومهمته الحالية.</p>
+      <div class="leader-zone" id="leader-zone"></div>
+      <div class="rooms" id="agent-rooms"></div>
+    </div>
+  </section>
+  <dialog id="person-dialog" aria-label="بطاقة الشخصية"><div class="person-card"></div></dialog>
   <section class="office-process" aria-labelledby="office-process-title">
     <h2 id="office-process-title">رحلة مشروعك</h2>
     <ol>
@@ -79,7 +117,7 @@
       <li><strong>رفع البيانات</strong><span>جرّب تحليل ملف في الأدوات المجانية.</span></li>
       <li><strong>مراجعة النتائج</strong><span>راجع نتائج الأداة ونزّل التقرير المتاح.</span></li>
     </ol>
-    <p>الشخصيات الافتراضية تمثّل أدوار الفريق، وصورها مولّدة بالذكاء الاصطناعي.</p>
+    <p>صورتا عبدالكريم الجيلاني وحنان الجيلاني حقيقيتان. شخصيات الوكلاء الـ19 رمزية بأفاتار SVG يمثّل أدوار الأقسام، وأرقام لوحة الحالة ومهامها تجريبية للعرض.</p>
   </section>
   </main>
   <footer class="public-footer">
@@ -93,4 +131,5 @@
 <script src="assets/theme.js"></script>
 <script src="assets/site-footer.js?v=11"></script>
 <script type="module" src="assets/office.js?v=public-1"></script>
+<script src="assets/office-company.js"></script>
 <script src="assets/pwa.js"></script></body></html>
