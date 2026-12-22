@@ -1,5 +1,5 @@
 var CACHE = 'digital-world-v1';
-var CORE = ['./', './index.html', './operations.html', './pricing.html', './about.html', './support.html', './tools.html', './services.html', './manifest.webmanifest', './assets/brand/icon.svg', './assets/brand/mark.svg'];
+var CORE = ['./', './index.html', './operations.html', './app.html', './assets/saas.css', './assets/saas.js', './pricing.html', './about.html', './support.html', './tools.html', './services.html', './manifest.webmanifest', './assets/brand/icon.svg', './assets/brand/mark.svg'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(CORE); }).then(function () { return self.skipWaiting(); }));
 });
